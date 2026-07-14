@@ -1,0 +1,179 @@
+'use client'
+
+/**
+ * DayPicker wrapper. Runs react-day-picker in the vehicle's time zone, so
+ * every rendered day cell is the vehicle-local calendar day (cases 11/12).
+ *
+ * Blocked days are NOT react-day-picker `disabled` days: they stay clickable
+ * so a tap can explain why the day is unavailable (case 15) — the state
+ * machine guarantees the click can never produce a selection.
+ */
+import * as React from 'react'
+import { DayButton, DayPicker } from 'react-day-picker'
+
+import { AvailabilityEngine } from '../core/engine'
+import { DayInfo, DayKey, DayStatus } from '../core/types'
+import { formatDayTimeLabel } from '../core/zoned-day'
+import { dayKeyFromCalendarDate } from '../react/use-booking-picker'
+import { cx } from './cx'
+import { ChevronIcon } from './icons'
+
+/**
+ * What the calendar needs from ANY selection hook (range, single,
+ * date-only). All entry components build one of these, so the DayButton
+ * flat-class styling is shared untouched across modes.
+ */
+export interface CalendarPickerAdapter {
+  engine: AvailabilityEngine
+  selectDay: (date: Date) => void
+  isDayDisabled: (date: Date) => boolean
+  dayStatus: (date: Date) => DayStatus
+  /** Selection endpoints as day keys; single modes set both to the same day. */
+  startDay: DayKey | null
+  endDay: DayKey | null
+}
+
+interface RangeCalendarProps {
+  adapter: CalendarPickerAdapter
+  numberOfMonths: 1 | 2
+}
+
+/** One-line explanation of a day's blocks, e.g. for a native tooltip. */
+export function describeDayBlocks(info: DayInfo, timeZone: string): string {
+  if (info.blocks.length === 0) return ''
+  return info.blocks
+    .map(
+      b =>
+        `${b.label ?? 'Unavailable'}: ${formatDayTimeLabel(b.start, timeZone)} – ${formatDayTimeLabel(b.end, timeZone)}`,
+    )
+    .join('\n')
+}
+
+export function RangeCalendar({ adapter, numberOfMonths }: RangeCalendarProps) {
+  const { engine, startDay, endDay, dayStatus, isDayDisabled, selectDay } =
+    adapter
+  const timeZone = engine.config.timeZone
+
+  const modifiers = React.useMemo(
+    () => ({
+      rangeStart: (d: Date) => dayKeyFromCalendarDate(d) === startDay,
+      rangeEnd: (d: Date) => dayKeyFromCalendarDate(d) === endDay,
+      rangeMiddle: (d: Date) => {
+        if (!startDay || !endDay) return false
+        const key = dayKeyFromCalendarDate(d)
+        return key > startDay && key < endDay
+      },
+      pastDay: (d: Date) => dayStatus(d) === 'past',
+      blockedDay: (d: Date) => {
+        const status = dayStatus(d)
+        return status === 'blocked' || status === 'checkout-only'
+      },
+      partialDay: (d: Date) => dayStatus(d) === 'partial',
+      unavailable: (d: Date) => dayStatus(d) !== 'past' && isDayDisabled(d),
+    }),
+    [startDay, endDay, dayStatus, isDayDisabled],
+  )
+
+  const components = React.useMemo(
+    () => ({
+      Chevron: (props: { orientation?: 'left' | 'right' | 'up' | 'down' }) => (
+        <ChevronIcon
+          direction={props.orientation === 'left' ? 'left' : 'right'}
+          size={16}
+        />
+      ),
+      // All day-state styling is applied HERE, directly on the button, so
+      // no rule can lose a specificity fight against another (e.g. a
+      // generic hover repainting a selected day white). The idle hover is
+      // added only for plain, selectable days.
+      DayButton: (props: React.ComponentProps<typeof DayButton>) => {
+        const { day, modifiers: mods, className, ...buttonProps } = props
+        const info = engine.dayInfo(dayKeyFromCalendarDate(day.date))
+        const reasonTitle =
+          mods['blockedDay'] || mods['partialDay']
+            ? describeDayBlocks(info, timeZone)
+            : undefined
+
+        const isEndpoint = mods['rangeStart'] || mods['rangeEnd']
+        const isMuted =
+          mods['pastDay'] || mods['blockedDay'] || mods['unavailable']
+
+        // Exactly ONE rounding treatment per state — conflicting radius
+        // utilities on the same element resolve by stylesheet order, not
+        // class order, which fragmented the range band into pills.
+        const rounding = mods['rangeMiddle']
+          ? 'rounded-none'
+          : mods['rangeStart'] && !mods['rangeEnd']
+            ? 'rounded-bdp-sm rounded-e-none'
+            : mods['rangeEnd'] && !mods['rangeStart']
+              ? 'rounded-bdp-sm rounded-s-none'
+              : 'rounded-bdp-sm'
+
+        return (
+          <button
+            {...buttonProps}
+            type='button'
+            title={reasonTitle}
+            aria-disabled={mods['unavailable'] || mods['pastDay'] || undefined}
+            className={cx(
+              className,
+              rounding,
+              // Idle days only — never competes with selection/blocked styles.
+              !isEndpoint &&
+                !mods['rangeMiddle'] &&
+                !isMuted &&
+                'text-bdp-foreground hover:bg-bdp-accent',
+              mods['pastDay'] &&
+                'pointer-events-none text-bdp-muted-foreground/40',
+              !mods['pastDay'] &&
+                mods['unavailable'] &&
+                'cursor-not-allowed text-bdp-muted-foreground/40',
+              mods['blockedDay'] &&
+                'cursor-not-allowed line-through decoration-bdp-muted-foreground/60',
+              mods['partialDay'] &&
+                "after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-amber after:content-['']",
+              mods['rangeMiddle'] && 'bg-bdp-primary-pale',
+              isEndpoint && 'bg-bdp-primary font-semibold text-white',
+            )}
+          />
+        )
+      },
+    }),
+    [engine, timeZone],
+  )
+
+  return (
+    <DayPicker
+      timeZone={timeZone}
+      numberOfMonths={numberOfMonths}
+      startMonth={new Date(Math.min(engine.windowMin, engine.config.now))}
+      endMonth={new Date(engine.horizon)}
+      onDayClick={selectDay}
+      modifiers={modifiers}
+      showOutsideDays={false}
+      classNames={{
+        months: 'relative flex flex-col sm:flex-row gap-6',
+        month: 'w-full',
+        month_caption:
+          'relative mx-10 mb-2 flex h-9 items-center justify-center',
+        caption_label: 'text-sm font-semibold text-bdp-foreground',
+        nav: 'absolute top-0 z-10 flex w-full justify-between',
+        button_previous:
+          'flex size-9 items-center justify-center rounded-bdp-sm text-bdp-muted-foreground hover:bg-bdp-accent hover:text-bdp-foreground',
+        button_next:
+          'flex size-9 items-center justify-center rounded-bdp-sm text-bdp-muted-foreground hover:bg-bdp-accent hover:text-bdp-foreground',
+        weekday: 'size-9 p-0 text-xs font-medium text-bdp-muted-foreground',
+        day: 'group p-0 text-sm',
+        // State-dependent colors/hover/rounding live in the DayButton
+        // override, not here — one flat class list per button, no cascade
+        // conflicts.
+        day_button:
+          'relative flex size-9 items-center justify-center outline-none focus-visible:ring-[3px] focus-visible:ring-bdp-ring/50',
+        today: 'font-bold',
+        outside: 'invisible',
+        hidden: 'invisible',
+      }}
+      components={components}
+    />
+  )
+}

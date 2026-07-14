@@ -1,0 +1,5 @@
+dist/
+package-lock.json
+examples/next-ssr/next-env.d.ts
+examples/next-ssr/.next/
+CHANGELOG.md

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@aetheraiapp/datetime-picker playground</title>
+    <style>
+      /* Deliberately NO Tailwind here: this playground proves the package
+         renders correctly from its shipped styles.css alone. */
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: #fbf8f3;
+        color: #1a1614;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 32px 20px 120px;
+        display: grid;
+        gap: 40px;
+      }
+      section > h2 {
+        font-size: 15px;
+        margin: 0 0 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="root"></main>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

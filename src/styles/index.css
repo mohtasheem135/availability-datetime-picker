@@ -1,0 +1,59 @@
+/**
+ * Build entry for dist/styles.css (compiled with @tailwindcss/cli).
+ *
+ * - No preflight: the package must never reset a consumer's page.
+ * - Everything lives in named `bdp.*` cascade layers so the shipped sheet
+ *   sits at predictable, low priority next to a consumer's own CSS: any
+ *   unlayered consumer rule outranks ours by design.
+ * - source(none) + explicit @source: only this package's own class usage
+ *   is compiled in — never the surrounding repo's.
+ */
+@layer bdp.base, bdp.theme, bdp.utilities;
+@import 'tailwindcss/theme.css' layer(bdp.theme) source(none);
+@import 'tailwindcss/utilities.css' layer(bdp.utilities) source(none);
+@import './theme.css';
+
+@source '../ui';
+@source '../react';
+
+/* Scoped element reset — the subset of Tailwind preflight the components
+   were designed under, applied ONLY inside package roots (`.bdp` is set on
+   every trigger wrapper and portalled surface). Consumers without Tailwind
+   get correct rendering; consumers with any preflight see identical rules.
+   Lives in the lowest layer so every utility class outranks it. */
+@layer bdp.base {
+  .bdp,
+  .bdp *,
+  .bdp *::before,
+  .bdp *::after {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: currentColor;
+  }
+  .bdp button,
+  .bdp select {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    background-color: transparent;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .bdp p {
+    margin: 0;
+  }
+  .bdp table {
+    border-collapse: collapse;
+    border-color: inherit;
+    text-indent: 0;
+  }
+  .bdp svg {
+    display: block;
+    vertical-align: middle;
+  }
+  .bdp [hidden] {
+    display: none;
+  }
+}

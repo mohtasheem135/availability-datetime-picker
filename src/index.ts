@@ -1,0 +1,84 @@
+/**
+ * availability-datetime-picker — availability-aware date & time pickers.
+ * See README.md for usage and docs/limitations.md for exclusions.
+ *
+ * Layers: core (pure engine) ← react (headless state) ← ui (styled).
+ * The `/core` subpath exports the engine alone (server-safe, no React).
+ */
+
+// Core engine (usable standalone, e.g. for server-side validation)
+export { createAvailabilityEngine } from './core/engine'
+export type { AvailabilityEngine } from './core/engine'
+export { parseRawBlocks } from './core/blocks'
+export { dateOnlyConfig, singleInstantConfig } from './core/types'
+export {
+  addDaysToKey,
+  dayKeyToLocalDate,
+  dayStart,
+  endOfDay,
+  formatDayLabel,
+  formatDayTimeLabel,
+  formatTimeLabel,
+  formatZoneAbbreviation,
+  instantToDayKey,
+  localDateToDayKey,
+  wallTimeParts,
+  wallTimeToInstant,
+} from './core/zoned-day'
+export type {
+  AvailabilityBlock,
+  BlockKind,
+  BlockParseIssue,
+  BookingWindow,
+  DayInfo,
+  DayKey,
+  DayStatus,
+  EngineConfig,
+  Instant,
+  RawBlockInput,
+  SelectionWindow,
+  Slot,
+  SlotDisabledReason,
+  Verdict,
+  Violation,
+  ViolationCode,
+} from './core/types'
+
+// Headless layer
+export { useBookingPicker } from './react/use-booking-picker'
+export type {
+  BookingValue,
+  PickerField,
+  PickerPhase,
+  UseBookingPickerOptions,
+  UseBookingPickerReturn,
+} from './react/use-booking-picker'
+export { useSinglePicker } from './react/use-single-picker'
+export type {
+  SinglePrecision,
+  UseSinglePickerOptions,
+  UseSinglePickerReturn,
+} from './react/use-single-picker'
+export {
+  useDateRangeSelect,
+  useSingleDateSelect,
+} from './react/use-date-select'
+export type {
+  DayRangeValue,
+  DayValue,
+  UseDateRangeSelectOptions,
+  UseDateRangeSelectReturn,
+  UseSingleDateSelectOptions,
+  UseSingleDateSelectReturn,
+} from './react/use-date-select'
+
+// Styled components — one per selection mode (docs/usage.md has the decision table)
+export { BookingDateTimePicker } from './ui/booking-date-time-picker'
+export type { BookingDateTimePickerProps } from './ui/booking-date-time-picker'
+export { SingleDateTimePicker } from './ui/single-date-time-picker'
+export type { SingleDateTimePickerProps } from './ui/single-date-time-picker'
+export { SingleDatePicker } from './ui/single-date-picker'
+export type { SingleDatePickerProps } from './ui/single-date-picker'
+export { DateOnlyRangePicker } from './ui/date-only-range-picker'
+export type { DateOnlyRangePickerProps } from './ui/date-only-range-picker'
+export { SuggestionBanner } from './ui/suggestion-banner'

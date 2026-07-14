@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      # build = tsc + stylesheet + 'use client' gate + CSS collision gate
+      - run: npm run build
+      - run: npx publint
+      - run: npx attw --pack . --exclude-entrypoints ./styles.css
+      - run: npm run build -w vite-playground
+      # Catches lost 'use client' directives / server-import poisoning.
+      - run: npm run build -w next-ssr
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+        tz: [UTC, Pacific/Kiritimati]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run
+        env:
+          TZ: ${{ matrix.tz }}

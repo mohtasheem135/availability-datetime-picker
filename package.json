@@ -1,0 +1,102 @@
+{
+  "name": "availability-datetime-picker",
+  "version": "0.1.0",
+  "description": "Availability-aware date & time pickers for React — a pure booking engine, headless hooks, and styled components for range, single date-time, and date-only selection.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohtasheem135/availability-datetime-picker.git"
+  },
+  "homepage": "https://github.com/mohtasheem135/availability-datetime-picker#readme",
+  "bugs": "https://github.com/mohtasheem135/availability-datetime-picker/issues",
+  "keywords": [
+    "react",
+    "datepicker",
+    "datetime-picker",
+    "date-range",
+    "booking",
+    "availability",
+    "timezone",
+    "calendar",
+    "headless",
+    "react-day-picker"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "core": [
+        "./dist/core/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "workspaces": [
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "npm run build:js && npm run build:css && node scripts/check-directives.mjs && node scripts/check-css-collisions.mjs",
+    "build:js": "tsc -p tsconfig.build.json && node scripts/fix-extensions.mjs",
+    "build:css": "tailwindcss -i src/styles/index.css -o dist/styles.css --minify",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:tz": "TZ=UTC vitest run && TZ=Pacific/Kiritimati vitest run",
+    "changeset": "changeset",
+    "prepublishOnly": "npm run build && publint"
+  },
+  "peerDependencies": {
+    "react": ">=18 <20",
+    "react-dom": ">=18 <20"
+  },
+  "dependencies": {
+    "@date-fns/tz": "^1.5.0",
+    "@radix-ui/react-popover": "^1.1.7",
+    "@radix-ui/react-tooltip": "^1.2.7",
+    "react-day-picker": "^9.13.0",
+    "vaul": "^1.1.2"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.2",
+    "@changesets/cli": "^2.29.0",
+    "@tailwindcss/cli": "^4.1.18",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.30.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "prettier": "^3.5.0",
+    "publint": "^0.3.12",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.35.0",
+    "vitest": "^4.0.0"
+  }
+}

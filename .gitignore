@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+examples/next-ssr/.next/
+examples/vite-playground/dist/
+
+availability-datetime-picker-*.tgz

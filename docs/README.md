@@ -1,0 +1,74 @@
+# Documentation map
+
+Complete documentation for `availability-datetime-picker`, written so that a
+human contributor **or a coding agent** can review, analyse, and modify the
+codebase without prior context. Start here.
+
+## Reading order
+
+| Doc                                                  | Read it to understand…                                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [architecture.md](./architecture.md)                 | The three-layer design, every file's role, data flow, entry points, and dependency rules. **Read this first.**                      |
+| [core-engine.md](./core-engine.md)                   | The pure availability engine: types, interval semantics, day classification, slot enumeration, validation, suggestions.             |
+| [react-hooks.md](./react-hooks.md)                   | The headless layer: the four state-machine hooks, the anti-wipe contract, controlled/uncontrolled value handling.                    |
+| [ui-components.md](./ui-components.md)               | The styled layer: every component, its props, the responsive shell, the calendar styling strategy.                                   |
+| [styling-and-theming.md](./styling-and-theming.md)   | The CSS pipeline: Tailwind-v4-at-build-time, cascade layers, the `--bdp-*` token indirection, the scoped `.bdp` reset.               |
+| [build-tooling-and-ci.md](./build-tooling-and-ci.md) | Build pipeline, the three guard scripts, package exports, CI matrix, release automation, examples-as-gates.                          |
+| [testing.md](./testing.md)                           | The engine test matrix, the timezone-independence requirement, what is and is not covered.                                           |
+| [design-decisions.md](./design-decisions.md)         | The invariants and the *why* behind them — what must not be broken by future changes, plus known issues.                             |
+| [provenance-and-sync.md](./provenance-and-sync.md)   | Where this code came from (extraction from a production app), the sync contract with the origin repo, and the "case NN" numbering.   |
+
+User-facing docs (kept separate from the internals set above):
+
+- [usage.md](./usage.md) — practical how-to: component decision table, quick-starts, config cookbook, theming table, troubleshooting.
+- [limitations.md](./limitations.md) — explicit exclusions and what closing each one would take.
+- [../README.md](../README.md) — npm-facing overview: install, quick start, component table.
+- [../CONTRIBUTING.md](../CONTRIBUTING.md) — contributor workflow.
+
+## The package in one paragraph
+
+`availability-datetime-picker` is a React date/time-picking library for
+booking-style products (car rental, lodging, equipment hire), built around a
+single idea borrowed from Turo/Airbnb: **an invalid selection must be
+unselectable, not caught-and-wiped after the fact**. Blocked periods, minimum
+trip duration, lead time, and booking horizon are enforced *while picking* —
+the calendar day states, the time-slot lists, the CTA verdict, and the
+deep-link validation all derive from one pure engine
+([src/core/engine.ts](../src/core/engine.ts)), so no two surfaces can ever
+disagree about availability. On top of the engine sit headless hooks
+(`src/react/`) and four styled components (`src/ui/`): a trip-range picker
+with pickup/return times, a single date+time picker (30-min slots or exact
+minute), a single date picker, and a date-only range picker.
+
+## Five facts that prevent most misreadings
+
+1. **All math is over UTC epoch milliseconds** (`Instant`). The `timeZone`
+   prop is *display-only* — it decides where calendar days begin/end and how
+   labels read; it never converts a value. See
+   [design-decisions.md](./design-decisions.md#timezone-policy).
+2. **Blocks are half-open `[start, end)`** — `end` is the exact instant the
+   resource is free again. A trip may touch a block boundary exactly (unless
+   `turnaroundMinutes > 0`).
+3. **Date-only values are `DayKey` strings** (`'yyyy-MM-dd'`), never `Date`
+   objects — a string is zone-unambiguous.
+4. **Blocked calendar days stay clickable.** They are *not* react-day-picker
+   `disabled` days: a tap explains *why* the day is unavailable, and the
+   state machine guarantees the click cannot produce a selection.
+5. **The engine test matrix must pass under any runtime zone** —
+   `TZ=UTC` and `TZ=Pacific/Kiritimati` are both exercised in CI. A change
+   that passes in one zone but not the other has broken the zone-free math.
+
+## Repo layout at a glance
+
+```
+src/
+  core/     Pure TS availability engine — zero React, zero 'use client'.
+  react/    Headless hooks ('use client') over the engine.
+  ui/       Styled components ('use client') over the hooks.
+  styles/   Tailwind v4 build entry + design tokens → dist/styles.css.
+  index.ts  Main entry (everything). core/index.ts backs the /core subpath.
+scripts/    Post-build guards: ESM extensions, 'use client', CSS collisions.
+examples/   vite-playground (no Tailwind) + next-ssr (RSC/SSR) — CI gates.
+docs/       You are here.
+dist/       Build output (gitignored; regenerated by `npm run build`).
+```

@@ -1,0 +1,65 @@
+/**
+ * Design tokens for @aetheraiapp/datetime-picker.
+ *
+ * Two-level indirection is the theming API: every Tailwind theme variable
+ * points at a runtime `--bdp-*` custom property with a hardcoded default.
+ * Consumers retheme at runtime — no Tailwind, no rebuild — by setting the
+ * `--bdp-*` properties on :root (or any ancestor of the picker):
+ *
+ *   :root {
+ *     --bdp-primary: #7c3aed;
+ *     --bdp-radius-sm: 6px;
+ *   }
+ *
+ * All names are namespaced (bdp) so the shipped stylesheet can never
+ * collide with a consumer's own Tailwind theme.
+ */
+@theme {
+  /* ── Colors ── */
+  --color-bdp-primary: var(--bdp-primary, #1b5eff);
+  --color-bdp-primary-dark: var(--bdp-primary-dark, #0f3fcc);
+  --color-bdp-primary-pale: var(--bdp-primary-pale, #e8eeff);
+  --color-bdp-foreground: var(--bdp-foreground, oklch(0.145 0 0));
+  --color-bdp-muted-foreground: var(--bdp-muted-foreground, oklch(0.556 0 0));
+  --color-bdp-accent: var(--bdp-accent, oklch(0.97 0 0));
+  --color-bdp-card: var(--bdp-card, oklch(1 0 0));
+  --color-bdp-destructive: var(--bdp-destructive, oklch(0.577 0.245 27.325));
+  --color-bdp-ring: var(--bdp-ring, oklch(0.708 0 0));
+  --color-bdp-red-pale: var(--bdp-red-pale, #fee8e8);
+  --color-bdp-border-muted: var(--bdp-border-muted, #e8e2da);
+  --color-bdp-border-muted-strong: var(--bdp-border-muted-strong, #d8d0c4);
+
+  /* ── Radius scale (intentionally softer than stock Tailwind) ── */
+  --radius-bdp-xs: var(--bdp-radius-xs, 6px);
+  --radius-bdp-sm: var(--bdp-radius-sm, 10px);
+  --radius-bdp-md: var(--bdp-radius-md, 14px);
+  --radius-bdp-lg: var(--bdp-radius-lg, 20px);
+
+  /* ── Elevation ── */
+  --shadow-bdp-elevated: var(
+    --bdp-shadow-elevated,
+    0 8px 40px rgba(28, 22, 20, 0.12),
+    0 2px 8px rgba(28, 22, 20, 0.06)
+  );
+
+  /* ── Popover open animation (vendored; replaces tw-animate-css) ── */
+  --animate-bdp-pop-in: bdp-pop-in 150ms ease-out;
+  @keyframes bdp-pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+}
+
+/* Border WIDTH ships as its own utility, outside Tailwind's border-*COLOR*
+   namespace, so `bdp-bw-medium border-bdp-border-muted` composes cleanly
+   (and tailwind-merge on the consumer side never drops one of the pair). */
+@utility bdp-bw-hairline {
+  border-style: var(--tw-border-style, solid);
+  border-width: var(--bdp-border-width-hairline, 1px);
+}
+@utility bdp-bw-medium {
+  border-style: var(--tw-border-style, solid);
+  border-width: var(--bdp-border-width-medium, 1.5px);
+}
