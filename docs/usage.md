@@ -120,6 +120,21 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
 - **Presets** — `dateOnlyConfig({ timeZone, window })` and
   `singleInstantConfig({ timeZone, window })` zero the trip rules so only
   window + blocks gate selection.
+- **`valueFormat`** — the wire format of `value`/`onChange` (all four
+  components). Date+time components: `'epoch-ms'` (default),
+  `'epoch-seconds'`, `'iso'` (also applies to `rangeAnchor`). Date-only
+  components: `'day-key'` (default, `'yyyy-MM-dd'`), `'epoch-ms'`,
+  `'epoch-seconds'`, `'iso'` — instant formats encode the day's *start* in
+  `timeZone`. Engine math stays epoch-ms internally; the codecs
+  (`encodeInstant`/`decodeInstant`/`encodeDay`/`decodeDay`) are exported
+  for your own adapters too.
+  ```tsx
+  <SingleDatePicker valueFormat='epoch-seconds' value={sec} onChange=... />
+  <SingleDateTimePicker valueFormat='iso' value={isoString} onChange=... />
+  ```
+- **`showFooter`** — the footer bar (selection summary + Clear/Done) on all
+  four components; pass `false` when the surrounding product supplies its
+  own summary and actions. Default `true`.
 - **`disabled` + `disabledReason`** — greys the trigger, blocks opening,
   shows the reason as a tooltip + muted line (all entry components).
 - **`trigger='search-bar'`** — inline pill segments for a search hero (on

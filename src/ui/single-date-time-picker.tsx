@@ -8,6 +8,9 @@
  * days/slots clamp to the availability after the anchor and the verdict is
  * full trip validity. Without it, the value is a standalone instant gated
  * by the window and blocks only.
+ *
+ * `valueFormat` selects the wire format of `value`/`onChange`/`rangeAnchor`
+ * (epoch ms by default, epoch seconds, or ISO) — internals stay epoch ms.
  */
 import * as React from 'react'
 
@@ -21,6 +24,12 @@ import {
   Verdict,
   singleInstantConfig,
 } from '../core/types'
+import {
+  FormattedInstant,
+  InstantValueFormat,
+  decodeInstant,
+  encodeInstant,
+} from '../core/value-format'
 import { formatDayTimeLabel } from '../core/zoned-day'
 import { SinglePrecision, useSinglePicker } from '../react/use-single-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
@@ -32,29 +41,44 @@ import { PickerShell } from './picker-shell'
 import { TimeSlotList } from './time-slot-list'
 import { TriggerField } from './trigger-field'
 
-export interface SingleDateTimePickerProps {
+export interface SingleDateTimePickerProps<
+  F extends InstantValueFormat = 'epoch-ms',
+> {
   timeZone: string
-  value: Instant | null
-  onChange: (value: Instant | null, meta: { verdict: Verdict | null }) => void
+  value: FormattedInstant<F> | null
+  onChange: (
+    value: FormattedInstant<F> | null,
+    meta: { verdict: Verdict | null },
+  ) => void
+  /**
+   * Wire format of `value`/`onChange`/`rangeAnchor`: 'epoch-ms' (default),
+   * 'epoch-seconds', or 'iso'. Engine math stays epoch ms internally.
+   */
+  valueFormat?: F
   blocks?: RawBlockInput[]
   precision?: SinglePrecision
   /** Fixed trip start — value becomes the trip end (see module docs). */
-  rangeAnchor?: Instant
+  rangeAnchor?: FormattedInstant<F>
   config?: Partial<Omit<EngineConfig, 'timeZone'>>
   label?: string
   placeholder?: string
   disabled?: boolean
   disabledReason?: string
+  /** Footer bar (selection summary + Clear + Done). Default true. */
+  showFooter?: boolean
   onIssues?: (issues: BlockParseIssue[]) => void
   onOpenChange?: (open: boolean) => void
   mobileBreakpointPx?: number
   className?: string
 }
 
-export function SingleDateTimePicker({
+export function SingleDateTimePicker<
+  F extends InstantValueFormat = 'epoch-ms',
+>({
   timeZone,
   value,
   onChange,
+  valueFormat = 'epoch-ms' as F,
   blocks,
   precision = 'slots',
   rangeAnchor,
@@ -63,13 +87,22 @@ export function SingleDateTimePicker({
   placeholder = 'Add date & time',
   disabled = false,
   disabledReason,
+  showFooter = true,
   onIssues,
   onOpenChange,
   mobileBreakpointPx = 768,
   className,
-}: SingleDateTimePickerProps) {
+}: SingleDateTimePickerProps<F>) {
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
+
+  // Internals always run on epoch ms; the codec sits at the boundary.
+  const instantValue: Instant | null =
+    value !== null ? decodeInstant(value, valueFormat) : null
+  const anchorInstant: Instant | undefined =
+    rangeAnchor !== undefined
+      ? decodeInstant(rangeAnchor, valueFormat)
+      : undefined
 
   const engineConfig = React.useMemo<EngineConfig>(
     () => ({ ...singleInstantConfig({ timeZone }), ...config, timeZone }),
@@ -80,11 +113,11 @@ export function SingleDateTimePicker({
     blocks,
     config: engineConfig,
     precision,
-    rangeAnchor,
-    value,
+    rangeAnchor: anchorInstant,
+    value: instantValue,
     onChange: (next, meta) => {
       setBlockedInfo(null)
-      onChange(next, meta)
+      onChange(next !== null ? encodeInstant(next, valueFormat) : null, meta)
     },
     onBlockedAttempt: setBlockedInfo,
   })
@@ -104,7 +137,8 @@ export function SingleDateTimePicker({
     onOpenChange?.(next)
   }
 
-  const valueDay = value !== null ? instantToDayKey(value, timeZone) : null
+  const valueDay =
+    instantValue !== null ? instantToDayKey(instantValue, timeZone) : null
 
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
     () => ({
@@ -126,7 +160,7 @@ export function SingleDateTimePicker({
     <div className={cx('flex flex-col gap-1', className)}>
       <TriggerField
         label={label}
-        instant={value}
+        instant={instantValue}
         timeZone={timeZone}
         active={open}
         invalid={invalid}
@@ -149,7 +183,7 @@ export function SingleDateTimePicker({
         </p>
         <MinuteTimeField
           day={valueDay}
-          value={value}
+          value={instantValue}
           timeZone={timeZone}
           onChange={picker.setTime}
         />
@@ -161,17 +195,19 @@ export function SingleDateTimePicker({
         </p>
         <TimeSlotList
           slots={picker.slotsFor(valueDay)}
-          selected={value}
+          selected={instantValue}
           onSelect={picker.setTime}
           className={isMobile ? 'max-h-48' : undefined}
         />
       </div>
     ) : null
 
-  const footer = (
-    <div className='flex items-center justify-between gap-3 border-t bdp-bw-hairline border-bdp-border-muted px-4 py-3'>
+  const footer = showFooter ? (
+    <div className='flex items-center justify-between gap-3 bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
       <p className='min-w-0 truncate text-xs font-semibold text-bdp-foreground'>
-        {value !== null ? formatDayTimeLabel(value, timeZone) : 'Select a date'}
+        {instantValue !== null
+          ? formatDayTimeLabel(instantValue, timeZone)
+          : 'Select a date'}
       </p>
       <div className='flex shrink-0 items-center gap-2'>
         <button
@@ -190,7 +226,7 @@ export function SingleDateTimePicker({
         </button>
       </div>
     </div>
-  )
+  ) : null
 
   const notices = (
     <>

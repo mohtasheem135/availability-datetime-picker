@@ -59,6 +59,13 @@
   border-style: var(--tw-border-style, solid);
   border-width: var(--bdp-border-width-hairline, 1px);
 }
+/* Top-only hairline: footer separators. `border-t bdp-bw-hairline` is wrong
+   for this — the shorthand width covers all four sides and paints a full
+   box around the footer. */
+@utility bdp-bw-hairline-t {
+  border-top-style: var(--tw-border-style, solid);
+  border-top-width: var(--bdp-border-width-hairline, 1px);
+}
 @utility bdp-bw-medium {
   border-style: var(--tw-border-style, solid);
   border-width: var(--bdp-border-width-medium, 1.5px);

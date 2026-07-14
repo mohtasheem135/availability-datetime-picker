@@ -7,6 +7,9 @@
  * Desktop (≥ tablet breakpoint): two-month popover with a slot column.
  * Tablet: one-month popover, slots below.
  * Mobile (< mobile breakpoint): bottom-sheet drawer, stacked sections.
+ *
+ * `valueFormat` selects the wire format of `value`/`onChange` (epoch ms by
+ * default, epoch seconds, or ISO) — internals stay epoch ms.
  */
 import * as React from 'react'
 
@@ -19,6 +22,12 @@ import {
   RawBlockInput,
   Verdict,
 } from '../core/types'
+import {
+  FormattedInstant,
+  InstantValueFormat,
+  decodeInstant,
+  encodeInstant,
+} from '../core/value-format'
 import { formatZoneAbbreviation } from '../core/zoned-day'
 import { BookingValue, useBookingPicker } from '../react/use-booking-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
@@ -31,15 +40,28 @@ import { PickerShell } from './picker-shell'
 import { TimeSlotList } from './time-slot-list'
 import { TriggerField } from './trigger-field'
 
-export interface BookingDateTimePickerProps {
+/** `BookingValue` in the consumer's wire format. */
+export interface BookingValueOf<F extends InstantValueFormat> {
+  pickup: FormattedInstant<F> | null
+  ret: FormattedInstant<F> | null
+}
+
+export interface BookingDateTimePickerProps<
+  F extends InstantValueFormat = 'epoch-ms',
+> {
   blocks: RawBlockInput[]
   /** IANA zone of the vehicle's location. */
   timeZone: string
-  value: BookingValue
+  value: BookingValueOf<F>
   onChange: (
-    value: BookingValue,
+    value: BookingValueOf<F>,
     meta: { complete: boolean; verdict: Verdict | null },
   ) => void
+  /**
+   * Wire format of `value`/`onChange`: 'epoch-ms' (default),
+   * 'epoch-seconds', or 'iso'. Engine math stays epoch ms internally.
+   */
+  valueFormat?: F
   config?: Partial<Omit<EngineConfig, 'timeZone'>>
   /** Malformed block reports — wire to error monitoring. */
   onIssues?: (issues: BlockParseIssue[]) => void
@@ -67,6 +89,8 @@ export interface BookingDateTimePickerProps {
    * zone in full.
    */
   showZoneAbbreviation?: 'auto' | 'always' | 'never'
+  /** Footer bar (phase/duration summary + Clear + Done). Default true. */
+  showFooter?: boolean
   /** Drawer below this width. Default 768. */
   mobileBreakpointPx?: number
   /** One calendar month below this width. Default 1024. */
@@ -84,11 +108,14 @@ function formatDuration(ms: number): string {
   return parts.join(', ') || 'Less than an hour'
 }
 
-export function BookingDateTimePicker({
+export function BookingDateTimePicker<
+  F extends InstantValueFormat = 'epoch-ms',
+>({
   blocks,
   timeZone,
   value,
   onChange,
+  valueFormat = 'epoch-ms' as F,
   config,
   onIssues,
   onOpenChange,
@@ -98,12 +125,19 @@ export function BookingDateTimePicker({
   disabledReason,
   layout = 'row',
   showZoneAbbreviation = 'auto',
+  showFooter = true,
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
-}: BookingDateTimePickerProps) {
+}: BookingDateTimePickerProps<F>) {
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
+
+  // Internals always run on epoch ms; the codec sits at the boundary.
+  const instantValue: BookingValue = {
+    pickup: value.pickup !== null ? decodeInstant(value.pickup, valueFormat) : null,
+    ret: value.ret !== null ? decodeInstant(value.ret, valueFormat) : null,
+  }
 
   const engineConfig = React.useMemo<EngineConfig>(
     () => ({ timeZone, ...config }),
@@ -113,10 +147,17 @@ export function BookingDateTimePicker({
   const picker = useBookingPicker({
     blocks,
     config: engineConfig,
-    value,
+    value: instantValue,
     onChange: (next, meta) => {
       setBlockedInfo(null)
-      onChange(next, meta)
+      onChange(
+        {
+          pickup:
+            next.pickup !== null ? encodeInstant(next.pickup, valueFormat) : null,
+          ret: next.ret !== null ? encodeInstant(next.ret, valueFormat) : null,
+        },
+        meta,
+      )
     },
     onBlockedAttempt: setBlockedInfo,
   })
@@ -140,7 +181,9 @@ export function BookingDateTimePicker({
 
   const openOn = (field: 'pickup' | 'return') => {
     if (disabled) return
-    picker.setEditing(field === 'return' && value.pickup ? 'return' : 'pickup')
+    picker.setEditing(
+      field === 'return' && instantValue.pickup ? 'return' : 'pickup',
+    )
     // Already open = re-targeting only; don't re-fire onOpenChange (refetch).
     if (!open) handleOpenChange(true)
   }
@@ -152,28 +195,34 @@ export function BookingDateTimePicker({
       isDayDisabled: picker.isDayDisabled,
       dayStatus: picker.dayStatus,
       startDay:
-        value.pickup !== null ? instantToDayKey(value.pickup, timeZone) : null,
-      endDay: value.ret !== null ? instantToDayKey(value.ret, timeZone) : null,
+        instantValue.pickup !== null
+          ? instantToDayKey(instantValue.pickup, timeZone)
+          : null,
+      endDay:
+        instantValue.ret !== null
+          ? instantToDayKey(instantValue.ret, timeZone)
+          : null,
     }),
-    [engine, picker, value.pickup, value.ret, timeZone],
+    [engine, picker, instantValue.pickup, instantValue.ret, timeZone],
   )
 
   // Slot panel for the endpoint being edited.
-  const activeInstant = editing === 'pickup' ? value.pickup : value.ret
+  const activeInstant =
+    editing === 'pickup' ? instantValue.pickup : instantValue.ret
   const activeDay =
     activeInstant !== null ? instantToDayKey(activeInstant, timeZone) : null
   const activeSlots = React.useMemo(() => {
     if (activeDay === null) return null
     return editing === 'pickup'
       ? engine.pickupSlots(activeDay)
-      : value.pickup !== null
-        ? engine.returnSlots(activeDay, value.pickup)
+      : instantValue.pickup !== null
+        ? engine.returnSlots(activeDay, instantValue.pickup)
         : null
-  }, [engine, editing, activeDay, value.pickup])
+  }, [engine, editing, activeDay, instantValue.pickup])
 
   const durationMs =
-    value.pickup !== null && value.ret !== null
-      ? value.ret - value.pickup
+    instantValue.pickup !== null && instantValue.ret !== null
+      ? instantValue.ret - instantValue.pickup
       : null
 
   const phaseText =
@@ -206,8 +255,8 @@ export function BookingDateTimePicker({
   const trigger =
     triggerVariant === 'search-bar' ? (
       <SearchBarTrigger
-        pickup={value.pickup}
-        ret={value.ret}
+        pickup={instantValue.pickup}
+        ret={instantValue.ret}
         timeZone={timeZone}
         activeField={open ? editing : null}
         onOpenField={openOn}
@@ -226,7 +275,7 @@ export function BookingDateTimePicker({
         >
           <TriggerField
             label={labels?.pickup ?? 'Pickup'}
-            instant={value.pickup}
+            instant={instantValue.pickup}
             timeZone={timeZone}
             showZone={showZone}
             active={open && editing === 'pickup'}
@@ -237,7 +286,7 @@ export function BookingDateTimePicker({
           />
           <TriggerField
             label={labels?.return ?? 'Return'}
-            instant={value.ret}
+            instant={instantValue.ret}
             timeZone={timeZone}
             showZone={showZone}
             active={open && editing === 'return'}
@@ -272,8 +321,8 @@ export function BookingDateTimePicker({
     </>
   )
 
-  const footer = (
-    <div className='flex items-center justify-between gap-3 border-t bdp-bw-hairline border-bdp-border-muted px-4 py-3'>
+  const footer = showFooter ? (
+    <div className='flex items-center justify-between gap-3 bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
       <div className='min-w-0'>
         <p className='truncate text-xs font-semibold text-bdp-foreground'>
           {phaseText}
@@ -301,7 +350,7 @@ export function BookingDateTimePicker({
         </button>
       </div>
     </div>
-  )
+  ) : null
 
   const slotsPanel = activeSlots && (
     <div className={cx(isMobile || isNarrow ? '' : 'w-44 shrink-0')}>
@@ -310,7 +359,7 @@ export function BookingDateTimePicker({
       </p>
       <TimeSlotList
         slots={activeSlots}
-        selected={editing === 'pickup' ? value.pickup : value.ret}
+        selected={editing === 'pickup' ? instantValue.pickup : instantValue.ret}
         onSelect={
           editing === 'pickup' ? picker.setPickupTime : picker.setReturnTime
         }

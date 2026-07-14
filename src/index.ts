@@ -12,6 +12,18 @@ export type { AvailabilityEngine } from './core/engine'
 export { parseRawBlocks } from './core/blocks'
 export { dateOnlyConfig, singleInstantConfig } from './core/types'
 export {
+  decodeDay,
+  decodeInstant,
+  encodeDay,
+  encodeInstant,
+} from './core/value-format'
+export type {
+  DayValueFormat,
+  FormattedDay,
+  FormattedInstant,
+  InstantValueFormat,
+} from './core/value-format'
+export {
   addDaysToKey,
   dayKeyToLocalDate,
   dayStart,
@@ -74,11 +86,17 @@ export type {
 
 // Styled components — one per selection mode (docs/usage.md has the decision table)
 export { BookingDateTimePicker } from './ui/booking-date-time-picker'
-export type { BookingDateTimePickerProps } from './ui/booking-date-time-picker'
+export type {
+  BookingDateTimePickerProps,
+  BookingValueOf,
+} from './ui/booking-date-time-picker'
 export { SingleDateTimePicker } from './ui/single-date-time-picker'
 export type { SingleDateTimePickerProps } from './ui/single-date-time-picker'
 export { SingleDatePicker } from './ui/single-date-picker'
 export type { SingleDatePickerProps } from './ui/single-date-picker'
 export { DateOnlyRangePicker } from './ui/date-only-range-picker'
-export type { DateOnlyRangePickerProps } from './ui/date-only-range-picker'
+export type {
+  DateOnlyRangePickerProps,
+  DayRangeValueOf,
+} from './ui/date-only-range-picker'
 export { SuggestionBanner } from './ui/suggestion-banner'

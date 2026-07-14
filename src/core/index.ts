@@ -10,6 +10,18 @@ export { parseRawBlocks, mergeBlocks } from './blocks'
 export { dateOnlyConfig, singleInstantConfig, ENGINE_DEFAULTS } from './types'
 export { suggestNearestWindow } from './suggest'
 export {
+  decodeDay,
+  decodeInstant,
+  encodeDay,
+  encodeInstant,
+} from './value-format'
+export type {
+  DayValueFormat,
+  FormattedDay,
+  FormattedInstant,
+  InstantValueFormat,
+} from './value-format'
+export {
   addDaysToKey,
   dayKeyToLocalDate,
   dayStart,

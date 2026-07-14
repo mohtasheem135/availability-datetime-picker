@@ -2,12 +2,18 @@
 
 /**
  * Date range without times (e.g. a list filter). Values are `DayKey`
- * strings; interpret the range as whole days at the boundary (`dayStart` /
- * `endOfDay`).
+ * strings by default; `valueFormat` switches the wire format. Interpret
+ * the range as whole days at the boundary (`dayStart` / `endOfDay`).
  */
 import * as React from 'react'
 
 import { DayInfo, Instant, RawBlockInput, SelectionWindow } from '../core/types'
+import {
+  DayValueFormat,
+  FormattedDay,
+  decodeDay,
+  encodeDay,
+} from '../core/value-format'
 import { dayStart } from '../core/zoned-day'
 import { DayRangeValue, useDateRangeSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
@@ -17,49 +23,82 @@ import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
 import { PickerShell } from './picker-shell'
 import { TriggerField } from './trigger-field'
 
-export interface DateOnlyRangePickerProps {
+/** `DayRangeValue` in the consumer's wire format. */
+export interface DayRangeValueOf<F extends DayValueFormat> {
+  from: FormattedDay<F> | null
+  to: FormattedDay<F> | null
+}
+
+export interface DateOnlyRangePickerProps<
+  F extends DayValueFormat = 'day-key',
+> {
   timeZone: string
-  value: DayRangeValue
-  onChange: (value: DayRangeValue, meta: { complete: boolean }) => void
+  value: DayRangeValueOf<F>
+  onChange: (value: DayRangeValueOf<F>, meta: { complete: boolean }) => void
+  /**
+   * Wire format of `value`/`onChange`: 'day-key' ('yyyy-MM-dd', default),
+   * 'epoch-ms', 'epoch-seconds', or 'iso'. Instant formats encode each
+   * day's start in `timeZone`.
+   */
+  valueFormat?: F
   window?: SelectionWindow
   blocks?: RawBlockInput[]
   now?: Instant
   labels?: { from?: string; to?: string }
   disabled?: boolean
   disabledReason?: string
+  /** Footer bar (range summary + Clear + Done). Default true. */
+  showFooter?: boolean
   mobileBreakpointPx?: number
   tabletBreakpointPx?: number
   className?: string
 }
 
-export function DateOnlyRangePicker({
+export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   timeZone,
   value,
   onChange,
+  valueFormat = 'day-key' as F,
   window: selectionWindow,
   blocks,
   now,
   labels,
   disabled = false,
   disabledReason,
+  showFooter = true,
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
-}: DateOnlyRangePickerProps) {
+}: DateOnlyRangePickerProps<F>) {
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
   const isMobile = useIsBelowBreakpoint(mobileBreakpointPx)
   const isNarrow = useIsBelowBreakpoint(tabletBreakpointPx)
+
+  // Internals always run on DayKey strings; the codec sits at the boundary.
+  const rangeValue: DayRangeValue = {
+    from: value.from !== null ? decodeDay(value.from, valueFormat, timeZone) : null,
+    to: value.to !== null ? decodeDay(value.to, valueFormat, timeZone) : null,
+  }
 
   const picker = useDateRangeSelect({
     timeZone,
     blocks,
     window: selectionWindow,
     now,
-    value,
+    value: rangeValue,
     onChange: (next, meta) => {
       setBlockedInfo(null)
-      onChange(next, meta)
+      onChange(
+        {
+          from:
+            next.from !== null
+              ? encodeDay(next.from, valueFormat, timeZone)
+              : null,
+          to: next.to !== null ? encodeDay(next.to, valueFormat, timeZone) : null,
+        },
+        meta,
+      )
     },
     onBlockedAttempt: setBlockedInfo,
   })
@@ -72,10 +111,10 @@ export function DateOnlyRangePicker({
       selectDay: picker.selectDay,
       isDayDisabled: picker.isDayDisabled,
       dayStatus: picker.dayStatus,
-      startDay: value.from,
-      endDay: value.to,
+      startDay: rangeValue.from,
+      endDay: rangeValue.to,
     }),
-    [engine, picker, value.from, value.to],
+    [engine, picker, rangeValue.from, rangeValue.to],
   )
 
   const trigger = (
@@ -83,10 +122,12 @@ export function DateOnlyRangePicker({
       <div className='grid grid-cols-2 gap-2'>
         <TriggerField
           label={labels?.from ?? 'From'}
-          instant={value.from !== null ? dayStart(value.from, timeZone) : null}
+          instant={
+            rangeValue.from !== null ? dayStart(rangeValue.from, timeZone) : null
+          }
           timeZone={timeZone}
           displayMode='date'
-          active={open && value.from === null}
+          active={open && rangeValue.from === null}
           disabled={disabled}
           disabledReason={disabledReason}
           placeholder='Start date'
@@ -94,10 +135,12 @@ export function DateOnlyRangePicker({
         />
         <TriggerField
           label={labels?.to ?? 'To'}
-          instant={value.to !== null ? dayStart(value.to, timeZone) : null}
+          instant={
+            rangeValue.to !== null ? dayStart(rangeValue.to, timeZone) : null
+          }
           timeZone={timeZone}
           displayMode='date'
-          active={open && value.from !== null && value.to === null}
+          active={open && rangeValue.from !== null && rangeValue.to === null}
           disabled={disabled}
           disabledReason={disabledReason}
           placeholder='End date'
@@ -110,14 +153,14 @@ export function DateOnlyRangePicker({
     </div>
   )
 
-  const footer = (
-    <div className='flex items-center justify-between border-t bdp-bw-hairline border-bdp-border-muted px-4 py-3'>
+  const footer = showFooter ? (
+    <div className='flex items-center justify-between bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
       <p className='text-xs font-semibold text-bdp-foreground'>
-        {value.from === null
+        {rangeValue.from === null
           ? 'Select a start date'
-          : value.to === null
+          : rangeValue.to === null
             ? 'Select an end date'
-            : `${value.from} → ${value.to}`}
+            : `${rangeValue.from} → ${rangeValue.to}`}
       </p>
       <div className='flex items-center gap-2'>
         <button
@@ -136,7 +179,7 @@ export function DateOnlyRangePicker({
         </button>
       </div>
     </div>
-  )
+  ) : null
 
   return (
     <PickerShell

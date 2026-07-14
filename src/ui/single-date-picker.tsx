@@ -1,14 +1,22 @@
 'use client'
 
 /**
- * One date, no time (e.g. a maintenance date). Values are `DayKey` strings;
- * past/future bounds come from `window` (see `SelectionWindow`).
+ * One date, no time (e.g. a maintenance date). Values are `DayKey` strings
+ * by default; `valueFormat` switches the wire format (epoch ms/seconds,
+ * ISO) — internals stay day-key/instant either way. Past/future bounds
+ * come from `window` (see `SelectionWindow`).
  */
 import * as React from 'react'
 
 import { DayInfo, Instant, RawBlockInput, SelectionWindow } from '../core/types'
+import {
+  DayValueFormat,
+  FormattedDay,
+  decodeDay,
+  encodeDay,
+} from '../core/value-format'
 import { dayStart, formatDayLabel } from '../core/zoned-day'
-import { DayValue, useSingleDateSelect } from '../react/use-date-select'
+import { useSingleDateSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
@@ -16,10 +24,18 @@ import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
 import { PickerShell } from './picker-shell'
 import { TriggerField } from './trigger-field'
 
-export interface SingleDatePickerProps {
+export interface SingleDatePickerProps<
+  F extends DayValueFormat = 'day-key',
+> {
   timeZone: string
-  value: DayValue
-  onChange: (value: DayValue) => void
+  value: FormattedDay<F> | null
+  onChange: (value: FormattedDay<F> | null) => void
+  /**
+   * Wire format of `value`/`onChange`: 'day-key' ('yyyy-MM-dd', default),
+   * 'epoch-ms', 'epoch-seconds', or 'iso'. Instant formats encode the
+   * day's start in `timeZone`.
+   */
+  valueFormat?: F
   /** Selectable bounds — e.g. `{ max: endOfDay(todayKey, zone) }`. */
   window?: SelectionWindow
   blocks?: RawBlockInput[]
@@ -30,14 +46,17 @@ export interface SingleDatePickerProps {
   disabledReason?: string
   /** Form-level error line under the trigger. */
   error?: string
+  /** Footer bar (selected-date summary + Clear). Default true. */
+  showFooter?: boolean
   mobileBreakpointPx?: number
   className?: string
 }
 
-export function SingleDatePicker({
+export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   timeZone,
   value,
   onChange,
+  valueFormat = 'day-key' as F,
   window: selectionWindow,
   blocks,
   now,
@@ -46,22 +65,27 @@ export function SingleDatePicker({
   disabled = false,
   disabledReason,
   error,
+  showFooter = true,
   mobileBreakpointPx = 768,
   className,
-}: SingleDatePickerProps) {
+}: SingleDatePickerProps<F>) {
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
   const isMobile = useIsBelowBreakpoint(mobileBreakpointPx)
+
+  // Internals always run on DayKey strings; the codec sits at the boundary.
+  const dayValue =
+    value !== null ? decodeDay(value, valueFormat, timeZone) : null
 
   const picker = useSingleDateSelect({
     timeZone,
     blocks,
     window: selectionWindow,
     now,
-    value,
+    value: dayValue,
     onChange: next => {
       setBlockedInfo(null)
-      onChange(next)
+      onChange(next !== null ? encodeDay(next, valueFormat, timeZone) : null)
       setOpen(false)
     },
     onBlockedAttempt: setBlockedInfo,
@@ -75,17 +99,17 @@ export function SingleDatePicker({
       selectDay: picker.selectDay,
       isDayDisabled: picker.isDayDisabled,
       dayStatus: picker.dayStatus,
-      startDay: value,
-      endDay: value,
+      startDay: dayValue,
+      endDay: dayValue,
     }),
-    [engine, picker, value],
+    [engine, picker, dayValue],
   )
 
   const trigger = (
     <div className={cx('flex flex-col gap-1', className)}>
       <TriggerField
         label={label}
-        instant={value !== null ? dayStart(value, timeZone) : null}
+        instant={dayValue !== null ? dayStart(dayValue, timeZone) : null}
         timeZone={timeZone}
         displayMode='date'
         active={open}
@@ -113,23 +137,25 @@ export function SingleDatePicker({
             onDismiss={() => setBlockedInfo(null)}
           />
         )}
-        <div className='flex items-center justify-between border-t bdp-bw-hairline border-bdp-border-muted pt-2'>
-          <p className='text-xs font-semibold text-bdp-foreground'>
-            {value !== null
-              ? formatDayLabel(dayStart(value, timeZone), timeZone)
-              : 'Select a date'}
-          </p>
-          <button
-            type='button'
-            onClick={() => {
-              picker.clear()
-              setOpen(false)
-            }}
-            className='rounded-bdp-sm px-2 py-1 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
-          >
-            Clear
-          </button>
-        </div>
+        {showFooter && (
+          <div className='flex items-center justify-between bdp-bw-hairline-t border-bdp-border-muted pt-2'>
+            <p className='text-xs font-semibold text-bdp-foreground'>
+              {dayValue !== null
+                ? formatDayLabel(dayStart(dayValue, timeZone), timeZone)
+                : 'Select a date'}
+            </p>
+            <button
+              type='button'
+              onClick={() => {
+                picker.clear()
+                setOpen(false)
+              }}
+              className='rounded-bdp-sm px-2 py-1 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
+            >
+              Clear
+            </button>
+          </div>
+        )}
       </div>
     </>
   )
