@@ -135,6 +135,14 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
 - **`showFooter`** — the footer bar (selection summary + Clear/Done) on all
   four components; pass `false` when the surrounding product supplies its
   own summary and actions. Default `true`.
+- **`showSlotHints` + `slotHintLabels`** (date+time components) — the ⓘ
+  hint next to disabled slots (tooltip on hover, tap-popover on touch).
+  `showSlotHints={false}` hides it; `slotHintLabels` overrides the text per
+  reason, e.g. `{ 'min-duration': 'Trips need 24 hours minimum' }` — unset
+  reasons keep the defaults (exported as `SLOT_REASON_LABELS`).
+- **Partially booked days** carry a small dot in the day cell (token
+  `--bdp-warning`, default amber) — the day is selectable and its slot list
+  explains the blocked hours.
 - **`disabled` + `disabledReason`** — greys the trigger, blocks opening,
   shows the reason as a tooltip + muted line (all entry components).
 - **`trigger='search-bar'`** — inline pill segments for a search hero (on

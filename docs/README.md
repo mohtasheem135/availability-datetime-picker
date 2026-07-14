@@ -17,6 +17,7 @@ codebase without prior context. Start here.
 | [testing.md](./testing.md)                           | The engine test matrix, the timezone-independence requirement, what is and is not covered.                                           |
 | [design-decisions.md](./design-decisions.md)         | The invariants and the *why* behind them — what must not be broken by future changes, plus known issues.                             |
 | [design-principles.md](./design-principles.md)       | The visual/interaction rules for `src/ui/`: geometry, borders, accent use, footers, explain-don't-trap, token routing.               |
+| [performance.md](./performance.md)                   | Measured bundle sizes (per entry, gzip), dependency impact, engine benchmarks, render-path characteristics, methodology.             |
 | [provenance-and-sync.md](./provenance-and-sync.md)   | Where this code came from (extraction from a production app), the sync contract with the origin repo, and the "case NN" numbering.   |
 
 User-facing docs (kept separate from the internals set above):

@@ -20,6 +20,7 @@ import {
   EngineConfig,
   Instant,
   RawBlockInput,
+  SlotDisabledReason,
   Verdict,
 } from '../core/types'
 import {
@@ -91,6 +92,14 @@ export interface BookingDateTimePickerProps<
   showZoneAbbreviation?: 'auto' | 'always' | 'never'
   /** Footer bar (phase/duration summary + Clear + Done). Default true. */
   showFooter?: boolean
+  /** ⓘ hint next to disabled time slots explaining why. Default true. */
+  showSlotHints?: boolean
+  /**
+   * Custom hint text per disabled reason, e.g.
+   * `{ 'min-duration': 'Trips need 24 hours minimum' }`. Unset reasons
+   * keep the built-in text (see SLOT_REASON_LABELS).
+   */
+  slotHintLabels?: Partial<Record<SlotDisabledReason, string>>
   /** Drawer below this width. Default 768. */
   mobileBreakpointPx?: number
   /** One calendar month below this width. Default 1024. */
@@ -126,6 +135,8 @@ export function BookingDateTimePicker<
   layout = 'row',
   showZoneAbbreviation = 'auto',
   showFooter = true,
+  showSlotHints = true,
+  slotHintLabels,
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
@@ -206,19 +217,39 @@ export function BookingDateTimePicker<
     [engine, picker, instantValue.pickup, instantValue.ret, timeZone],
   )
 
-  // Slot panel for the endpoint being edited.
+  // Slot panel field: the endpoint being edited — but if that endpoint has
+  // no instant yet, fall back to the one that does. Selecting a pickup day
+  // auto-advances `editing` to 'return' while the return is still null;
+  // without the fallback the pickup time list would be hidden at exactly
+  // the moment the user needs it.
+  const slotsField: 'pickup' | 'return' | null =
+    editing === 'pickup'
+      ? instantValue.pickup !== null
+        ? 'pickup'
+        : instantValue.ret !== null
+          ? 'return'
+          : null
+      : instantValue.ret !== null
+        ? 'return'
+        : instantValue.pickup !== null
+          ? 'pickup'
+          : null
   const activeInstant =
-    editing === 'pickup' ? instantValue.pickup : instantValue.ret
+    slotsField === 'pickup'
+      ? instantValue.pickup
+      : slotsField === 'return'
+        ? instantValue.ret
+        : null
   const activeDay =
     activeInstant !== null ? instantToDayKey(activeInstant, timeZone) : null
   const activeSlots = React.useMemo(() => {
-    if (activeDay === null) return null
-    return editing === 'pickup'
+    if (activeDay === null || slotsField === null) return null
+    return slotsField === 'pickup'
       ? engine.pickupSlots(activeDay)
       : instantValue.pickup !== null
         ? engine.returnSlots(activeDay, instantValue.pickup)
         : null
-  }, [engine, editing, activeDay, instantValue.pickup])
+  }, [engine, slotsField, activeDay, instantValue.pickup])
 
   const durationMs =
     instantValue.pickup !== null && instantValue.ret !== null
@@ -355,14 +386,18 @@ export function BookingDateTimePicker<
   const slotsPanel = activeSlots && (
     <div className={cx(isMobile || isNarrow ? '' : 'w-44 shrink-0')}>
       <p className='mb-1.5 text-xs font-semibold text-bdp-muted-foreground'>
-        {editing === 'pickup' ? 'Pickup time' : 'Return time'}
+        {slotsField === 'pickup' ? 'Pickup time' : 'Return time'}
       </p>
       <TimeSlotList
         slots={activeSlots}
-        selected={editing === 'pickup' ? instantValue.pickup : instantValue.ret}
-        onSelect={
-          editing === 'pickup' ? picker.setPickupTime : picker.setReturnTime
+        selected={
+          slotsField === 'pickup' ? instantValue.pickup : instantValue.ret
         }
+        onSelect={
+          slotsField === 'pickup' ? picker.setPickupTime : picker.setReturnTime
+        }
+        showHints={showSlotHints}
+        hintLabels={slotHintLabels}
         className={isMobile ? 'max-h-48' : undefined}
       />
     </div>

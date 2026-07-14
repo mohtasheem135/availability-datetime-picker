@@ -130,8 +130,11 @@ export function RangeCalendar({ adapter, numberOfMonths }: RangeCalendarProps) {
                 'cursor-not-allowed text-bdp-muted-foreground/40',
               mods['blockedDay'] &&
                 'cursor-not-allowed line-through decoration-bdp-muted-foreground/60',
+              // bg-bdp-warning, NOT a stock palette name: an unknown class
+              // (the old `bg-amber`) is silently dropped by the Tailwind
+              // build and the dot never renders.
               mods['partialDay'] &&
-                "after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-amber after:content-['']",
+                "after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-bdp-warning after:content-['']",
               mods['rangeMiddle'] && 'bg-bdp-primary-pale',
               isEndpoint && 'bg-bdp-primary font-semibold text-white',
             )}

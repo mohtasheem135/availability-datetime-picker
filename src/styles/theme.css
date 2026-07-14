@@ -26,6 +26,8 @@
   --color-bdp-destructive: var(--bdp-destructive, oklch(0.577 0.245 27.325));
   --color-bdp-ring: var(--bdp-ring, oklch(0.708 0 0));
   --color-bdp-red-pale: var(--bdp-red-pale, #fee8e8);
+  /* Partial-availability marker (the dot on partially booked days). */
+  --color-bdp-warning: var(--bdp-warning, #d97706);
   --color-bdp-border-muted: var(--bdp-border-muted, #e8e2da);
   --color-bdp-border-muted-strong: var(--bdp-border-muted-strong, #d8d0c4);
 
@@ -65,6 +67,14 @@
 @utility bdp-bw-hairline-t {
   border-top-style: var(--tw-border-style, solid);
   border-top-width: var(--bdp-border-width-hairline, 1px);
+}
+
+/* Thin, token-colored scrollbars for internal scrollers (slot list, the
+   popover's viewport-overflow fallback) — the stock fat scrollbar reads as
+   a layout bug next to the soft geometry. */
+@utility bdp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bdp-border-muted-strong, #d8d0c4) transparent;
 }
 @utility bdp-bw-medium {
   border-style: var(--tw-border-style, solid);

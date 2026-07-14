@@ -100,3 +100,4 @@ export type {
   DayRangeValueOf,
 } from './ui/date-only-range-picker'
 export { SuggestionBanner } from './ui/suggestion-banner'
+export { SLOT_REASON_LABELS } from './ui/time-slot-list'

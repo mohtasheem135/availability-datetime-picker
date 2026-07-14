@@ -21,6 +21,7 @@ import {
   EngineConfig,
   Instant,
   RawBlockInput,
+  SlotDisabledReason,
   Verdict,
   singleInstantConfig,
 } from '../core/types'
@@ -66,6 +67,10 @@ export interface SingleDateTimePickerProps<
   disabledReason?: string
   /** Footer bar (selection summary + Clear + Done). Default true. */
   showFooter?: boolean
+  /** ⓘ hint next to disabled time slots explaining why. Default true. */
+  showSlotHints?: boolean
+  /** Custom hint text per disabled reason; unset reasons keep the default. */
+  slotHintLabels?: Partial<Record<SlotDisabledReason, string>>
   onIssues?: (issues: BlockParseIssue[]) => void
   onOpenChange?: (open: boolean) => void
   mobileBreakpointPx?: number
@@ -88,6 +93,8 @@ export function SingleDateTimePicker<
   disabled = false,
   disabledReason,
   showFooter = true,
+  showSlotHints = true,
+  slotHintLabels,
   onIssues,
   onOpenChange,
   mobileBreakpointPx = 768,
@@ -197,6 +204,8 @@ export function SingleDateTimePicker<
           slots={picker.slotsFor(valueDay)}
           selected={instantValue}
           onSelect={picker.setTime}
+          showHints={showSlotHints}
+          hintLabels={slotHintLabels}
           className={isMobile ? 'max-h-48' : undefined}
         />
       </div>

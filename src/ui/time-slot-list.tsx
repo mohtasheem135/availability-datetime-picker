@@ -14,7 +14,8 @@ import { useCanHover } from '../react/use-media-breakpoint'
 import { cx } from './cx'
 import { InfoIcon } from './icons'
 
-const REASON_LABELS: Record<SlotDisabledReason, string> = {
+/** Default hint text per disabled reason — override via `slotHintLabels`. */
+export const SLOT_REASON_LABELS: Record<SlotDisabledReason, string> = {
   past: 'Already passed',
   'lead-time': 'Too soon',
   blocked: 'Unavailable',
@@ -80,6 +81,10 @@ interface TimeSlotListProps {
   slots: Slot[]
   selected: Instant | null
   onSelect: (instant: Instant) => void
+  /** Show the ⓘ hint next to disabled slots. Default true. */
+  showHints?: boolean
+  /** Override the hint text per reason; unset reasons keep the default. */
+  hintLabels?: Partial<Record<SlotDisabledReason, string>>
   className?: string
 }
 
@@ -87,8 +92,14 @@ export function TimeSlotList({
   slots,
   selected,
   onSelect,
+  showHints = true,
+  hintLabels,
   className,
 }: TimeSlotListProps) {
+  const labels = React.useMemo(
+    () => ({ ...SLOT_REASON_LABELS, ...hintLabels }),
+    [hintLabels],
+  )
   const listRef = React.useRef<HTMLDivElement>(null)
 
   // Bring the selected (or first enabled) slot into view when the day changes.
@@ -107,7 +118,7 @@ export function TimeSlotList({
       role='listbox'
       aria-label='Time'
       className={cx(
-        'flex max-h-72 flex-col gap-1 overflow-y-auto pr-1',
+        'bdp-scroll flex max-h-72 flex-col gap-1 overflow-y-auto pr-1',
         className,
       )}
     >
@@ -139,8 +150,8 @@ export function TimeSlotList({
                 {slot.label}
               </span>
             </button>
-            {slot.disabled && slot.reason && (
-              <SlotReasonHint text={REASON_LABELS[slot.reason]} />
+            {showHints && slot.disabled && slot.reason && (
+              <SlotReasonHint text={labels[slot.reason]} />
             )}
           </div>
         )

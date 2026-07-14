@@ -83,7 +83,9 @@ export function PickerShell({
           }}
           className={cx(
             'bdp z-50 rounded-bdp-lg border-bdp-border-muted bg-bdp-card shadow-bdp-elevated outline-none',
-            'max-h-[var(--radix-popover-content-available-height)] overflow-y-auto',
+            // Viewport-overflow fallback: scrolls only when the popover is
+            // taller than the space Radix has. bdp-scroll keeps the bar thin.
+            'bdp-scroll max-h-[var(--radix-popover-content-available-height)] overflow-y-auto',
             'data-[state=open]:animate-bdp-pop-in',
             contentClassName,
           )}
