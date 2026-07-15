@@ -6,3 +6,8 @@ examples/next-ssr/.next/
 examples/vite-playground/dist/
 
 availability-datetime-picker-*.tgz
+
+# Agent skills installed via `npx skills` (personal; not committed)
+.claude/skills/
+skills-lock.json
+.claude/settings.local.json
