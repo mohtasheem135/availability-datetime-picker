@@ -82,9 +82,8 @@ name. Notable ones:
 3. In the app tree, `border-medium` in picker-shell.tsx is a dead class
    (never mapped to a token); the popover border there comes from
    `shadow-elevated` alone. The extraction's equivalent surface uses
-   `border-bdp-border-muted` — but the extraction has its **own** two dead
-   classes (`shadow-focus-v2`, `after:bg-amber`), the same failure mode in
-   the other direction.
+   `border-bdp-border-muted` — but the extraction has its **own** dead
+   class (`shadow-focus-v2`), the same failure mode in the other direction.
 
 ## App-side integration patterns (context for reading origin code)
 

@@ -15,7 +15,7 @@ import {
   decodeDay,
   encodeDay,
 } from '../core/value-format'
-import { dayStart, formatDayLabel } from '../core/zoned-day'
+import { dayStart, formatDayLabel, resolveTimeZone } from '../core/zoned-day'
 import { useSingleDateSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { cx } from './cx'
@@ -27,7 +27,8 @@ import { TriggerField } from './trigger-field'
 export interface SingleDatePickerProps<
   F extends DayValueFormat = 'day-key',
 > {
-  timeZone: string
+  /** IANA display zone; omit to use the viewer's browser zone. */
+  timeZone?: string
   value: FormattedDay<F> | null
   onChange: (value: FormattedDay<F> | null) => void
   /**
@@ -53,7 +54,7 @@ export interface SingleDatePickerProps<
 }
 
 export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
-  timeZone,
+  timeZone: timeZoneProp,
   value,
   onChange,
   valueFormat = 'day-key' as F,
@@ -69,6 +70,7 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   mobileBreakpointPx = 768,
   className,
 }: SingleDatePickerProps<F>) {
+  const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
   const isMobile = useIsBelowBreakpoint(mobileBreakpointPx)
@@ -93,16 +95,20 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
 
   const { engine } = picker
 
+  // Individual callbacks, not the `picker` object — see the note in
+  // booking-date-time-picker.
+  const { selectDay, isDayDisabled, dayStatus } = picker
+
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
     () => ({
       engine,
-      selectDay: picker.selectDay,
-      isDayDisabled: picker.isDayDisabled,
-      dayStatus: picker.dayStatus,
+      selectDay,
+      isDayDisabled,
+      dayStatus,
       startDay: dayValue,
       endDay: dayValue,
     }),
-    [engine, picker, dayValue],
+    [engine, selectDay, isDayDisabled, dayStatus, dayValue],
   )
 
   const trigger = (

@@ -31,7 +31,7 @@ import {
   decodeInstant,
   encodeInstant,
 } from '../core/value-format'
-import { formatDayTimeLabel } from '../core/zoned-day'
+import { formatDayTimeLabel, resolveTimeZone } from '../core/zoned-day'
 import { SinglePrecision, useSinglePicker } from '../react/use-single-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { cx } from './cx'
@@ -45,7 +45,8 @@ import { TriggerField } from './trigger-field'
 export interface SingleDateTimePickerProps<
   F extends InstantValueFormat = 'epoch-ms',
 > {
-  timeZone: string
+  /** IANA display zone; omit to use the viewer's browser zone. */
+  timeZone?: string
   value: FormattedInstant<F> | null
   onChange: (
     value: FormattedInstant<F> | null,
@@ -80,7 +81,7 @@ export interface SingleDateTimePickerProps<
 export function SingleDateTimePicker<
   F extends InstantValueFormat = 'epoch-ms',
 >({
-  timeZone,
+  timeZone: timeZoneProp,
   value,
   onChange,
   valueFormat = 'epoch-ms' as F,
@@ -100,6 +101,7 @@ export function SingleDateTimePicker<
   mobileBreakpointPx = 768,
   className,
 }: SingleDateTimePickerProps<F>) {
+  const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
 
@@ -147,16 +149,27 @@ export function SingleDateTimePicker<
   const valueDay =
     instantValue !== null ? instantToDayKey(instantValue, timeZone) : null
 
+  // Individual callbacks, not the `picker` object — see the note in
+  // booking-date-time-picker.
+  const { selectDay, isDayDisabled, dayStatus, slotsFor } = picker
+
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
     () => ({
       engine,
-      selectDay: picker.selectDay,
-      isDayDisabled: picker.isDayDisabled,
-      dayStatus: picker.dayStatus,
+      selectDay,
+      isDayDisabled,
+      dayStatus,
       startDay: valueDay,
       endDay: valueDay,
     }),
-    [engine, picker, valueDay],
+    [engine, selectDay, isDayDisabled, dayStatus, valueDay],
+  )
+
+  // Enumerating a day's slots formats a label per tick; keep it off the
+  // render path (the range picker memoizes the same work as `activeSlots`).
+  const slots = React.useMemo(
+    () => (valueDay !== null ? slotsFor(valueDay) : null),
+    [slotsFor, valueDay],
   )
 
   const invalid = verdict !== null && !verdict.ok
@@ -195,13 +208,14 @@ export function SingleDateTimePicker<
           onChange={picker.setTime}
         />
       </div>
-    ) : valueDay !== null ? (
+    ) : valueDay !== null && slots !== null ? (
       <div className={cx(!isMobile && 'w-44 shrink-0')}>
         <p className='mb-1.5 text-xs font-semibold text-bdp-muted-foreground'>
           Time
         </p>
         <TimeSlotList
-          slots={picker.slotsFor(valueDay)}
+          slots={slots}
+          dayKey={valueDay}
           selected={instantValue}
           onSelect={picker.setTime}
           showHints={showSlotHints}

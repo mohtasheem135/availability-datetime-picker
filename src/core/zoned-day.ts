@@ -1,6 +1,6 @@
 /**
  * Zone-anchored day/slot helpers. A "day" is the half-open instant window
- * `[wall-clock midnight, next wall-clock midnight)` in the vehicle's IANA
+ * `[wall-clock midnight, next wall-clock midnight)` in the resource's IANA
  * zone — 23 h on spring-forward, 25 h on fall-back. Nothing here adds fixed
  * 24-hour offsets to instants.
  */
@@ -9,6 +9,18 @@ import { TZDate } from '@date-fns/tz'
 import { DayKey, Instant, MINUTE_MS } from './types'
 
 const DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * The IANA zone to use when a caller omits one: the runtime's own zone.
+ * `Intl` resolves the browser's zone on the client and the host's zone on a
+ * server. Every public surface that accepts an optional `timeZone` funnels
+ * through here, so the default lives in exactly one place. An empty or
+ * whitespace-only string counts as "omitted".
+ */
+export function resolveTimeZone(timeZone?: string | null): string {
+  if (timeZone && timeZone.trim()) return timeZone
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
 
 const dayKeyFormatters = new Map<string, Intl.DateTimeFormat>()
 const timeLabelFormatters = new Map<string, Intl.DateTimeFormat>()
@@ -138,16 +150,23 @@ export function formatDayTimeLabel(instant: Instant, timeZone: string): string {
   return f.format(instant)
 }
 
+const zoneAbbrFormatters = new Map<string, Intl.DateTimeFormat>()
+
 /** Short zone name for the instant, e.g. "PST" / "PDT" / "GMT+5". */
 export function formatZoneAbbreviation(
   instant: Instant,
   timeZone: string,
 ): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    timeZoneName: 'short',
-    hour: 'numeric',
-  }).formatToParts(instant)
+  let f = zoneAbbrFormatters.get(timeZone)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      timeZoneName: 'short',
+      hour: 'numeric',
+    })
+    zoneAbbrFormatters.set(timeZone, f)
+  }
+  const parts = f.formatToParts(instant)
   return parts.find(p => p.type === 'timeZoneName')?.value ?? timeZone
 }
 
@@ -171,17 +190,24 @@ export function wallTimeToInstant(
   ).getTime()
 }
 
+const wallTimePartsFormatters = new Map<string, Intl.DateTimeFormat>()
+
 /** Wall-clock hour/minute of `instant` in `timeZone`. */
 export function wallTimeParts(
   instant: Instant,
   timeZone: string,
 ): { hours: number; minutes: number } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: 'numeric',
-    minute: 'numeric',
-    hour12: false,
-  }).formatToParts(instant)
+  let f = wallTimePartsFormatters.get(timeZone)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: 'numeric',
+      minute: 'numeric',
+      hour12: false,
+    })
+    wallTimePartsFormatters.set(timeZone, f)
+  }
+  const parts = f.formatToParts(instant)
   const hours = Number(parts.find(p => p.type === 'hour')?.value ?? 0)
   const minutes = Number(parts.find(p => p.type === 'minute')?.value ?? 0)
   return { hours: hours === 24 ? 0 : hours, minutes }

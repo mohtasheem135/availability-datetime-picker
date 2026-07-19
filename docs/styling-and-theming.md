@@ -109,10 +109,10 @@ strings means the two trees differ only mechanically (token names), so
 changes can be ported line-by-line. The compile-to-one-sheet approach keeps
 the npm consumer story framework-free without rewriting the components.
 
-## Known dead classes (pre-publish fix list)
+## Known dead class (pre-publish fix list)
 
-Two utility classes in the source have **no backing token in theme.css**, so
-Tailwind generates nothing for them — they are silent no-ops in the shipped
+One utility class in the source has **no backing token in theme.css**, so
+Tailwind generates nothing for it — it is a silent no-op in the shipped
 sheet (verified against `dist/styles.css`):
 
 1. `shadow-focus-v2` — [trigger-field.tsx](../src/ui/trigger-field.tsx), the
@@ -120,13 +120,12 @@ sheet (verified against `dist/styles.css`):
    exists in `globals.css`). The active border color still applies; only the
    focus glow is missing. Fix: add a `--shadow-bdp-focus` token + use
    `shadow-bdp-focus`, or drop the class.
-2. `after:bg-amber` — [range-calendar.tsx](../src/ui/range-calendar.tsx),
-   the partial-day dot. In the origin app `bg-amber` is an app token; here
-   the pseudo-element renders **transparent, making the partial-day
-   indicator invisible**. Fix: add `--color-bdp-amber` (e.g. `#f59e0b`
-   default, themeable) and use `after:bg-bdp-amber`.
+The partial-day dot was the same failure mode and is **already fixed**:
+[range-calendar.tsx](../src/ui/range-calendar.tsx) uses `after:bg-bdp-warning`
+against the `--bdp-warning` token, and the rule compiles into `dist/styles.css`.
 
-Both are origin-app tokens that slipped through the `bdp-` renaming pass.
+`shadow-focus-v2` is an origin-app token that slipped through the `bdp-`
+renaming pass.
 The collision checker cannot catch these (they produce *no* CSS, so there is
 nothing to collide); a "does every class in src/ui exist in dist/styles.css"
 audit script would.

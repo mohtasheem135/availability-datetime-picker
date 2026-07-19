@@ -9,7 +9,7 @@ import * as PopoverPrimitive from '@radix-ui/react-popover'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import * as React from 'react'
 
-import { Instant, Slot, SlotDisabledReason } from '../core/types'
+import { DayKey, Instant, Slot, SlotDisabledReason } from '../core/types'
 import { useCanHover } from '../react/use-media-breakpoint'
 import { cx } from './cx'
 import { InfoIcon } from './icons'
@@ -28,9 +28,14 @@ const HINT_CONTENT_CLASS =
   // 'bdp' scopes the package element reset — hint content portals to body.
   'bdp z-[60] max-w-56 rounded-bdp-sm border bdp-bw-hairline border-bdp-border-muted bg-bdp-card px-2.5 py-1.5 text-[11px] text-bdp-foreground shadow-bdp-elevated'
 
-function SlotReasonHint({ text }: { text: string }) {
-  const canHover = useCanHover()
-
+function SlotReasonHint({
+  text,
+  canHover,
+}: {
+  text: string
+  /** Resolved once by the list — one media subscription, not one per slot. */
+  canHover: boolean
+}) {
   const trigger = (
     <button
       type='button'
@@ -41,22 +46,22 @@ function SlotReasonHint({ text }: { text: string }) {
     </button>
   )
 
+  // The Provider is hoisted to TimeSlotList — it is meant to be a single
+  // ancestor that coordinates delay/skip across every tooltip beneath it.
   if (canHover) {
     return (
-      <TooltipPrimitive.Provider delayDuration={100}>
-        <TooltipPrimitive.Root>
-          <TooltipPrimitive.Trigger asChild>{trigger}</TooltipPrimitive.Trigger>
-          <TooltipPrimitive.Portal>
-            <TooltipPrimitive.Content
-              side='top'
-              sideOffset={4}
-              className={HINT_CONTENT_CLASS}
-            >
-              {text}
-            </TooltipPrimitive.Content>
-          </TooltipPrimitive.Portal>
-        </TooltipPrimitive.Root>
-      </TooltipPrimitive.Provider>
+      <TooltipPrimitive.Root>
+        <TooltipPrimitive.Trigger asChild>{trigger}</TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side='top'
+            sideOffset={4}
+            className={HINT_CONTENT_CLASS}
+          >
+            {text}
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      </TooltipPrimitive.Root>
     )
   }
 
@@ -81,6 +86,8 @@ interface TimeSlotListProps {
   slots: Slot[]
   selected: Instant | null
   onSelect: (instant: Instant) => void
+  /** The day these slots belong to — the list auto-scrolls when it changes. */
+  dayKey: DayKey | null
   /** Show the ⓘ hint next to disabled slots. Default true. */
   showHints?: boolean
   /** Override the hint text per reason; unset reasons keep the default. */
@@ -92,6 +99,7 @@ export function TimeSlotList({
   slots,
   selected,
   onSelect,
+  dayKey,
   showHints = true,
   hintLabels,
   className,
@@ -100,19 +108,38 @@ export function TimeSlotList({
     () => ({ ...SLOT_REASON_LABELS, ...hintLabels }),
     [hintLabels],
   )
+  const canHover = useCanHover()
   const listRef = React.useRef<HTMLDivElement>(null)
 
-  // Bring the selected (or first enabled) slot into view when the day changes.
+  // Bring the selected (or first enabled) slot into view. Runs on day AND
+  // selection changes so it also fires when the list swaps fields on the same
+  // day (pickup → return) or the selection jumps far down the list. The
+  // visibility guard is what keeps it from jerking the list on a normal click:
+  // a slot the user clicks is already on screen, so no scroll happens. Scrolls
+  // the list itself (not `scrollIntoView`, which would also move the popover).
   React.useEffect(() => {
+    const listEl = listRef.current
+    if (!listEl) return
     const target =
-      listRef.current?.querySelector<HTMLElement>('[data-selected="true"]') ??
-      listRef.current?.querySelector<HTMLElement>(
+      listEl.querySelector<HTMLElement>('[data-selected="true"]') ??
+      listEl.querySelector<HTMLElement>(
         '[data-enabled="true"]:not([data-selected])',
       )
-    target?.scrollIntoView({ block: 'center' })
-  }, [slots, selected])
+    if (!target) return
+    const listRect = listEl.getBoundingClientRect()
+    const targetRect = target.getBoundingClientRect()
+    const fullyVisible =
+      targetRect.top >= listRect.top && targetRect.bottom <= listRect.bottom
+    if (!fullyVisible) {
+      listEl.scrollTop +=
+        targetRect.top -
+        listRect.top -
+        listEl.clientHeight / 2 +
+        targetRect.height / 2
+    }
+  }, [dayKey, selected])
 
-  return (
+  const list = (
     <div
       ref={listRef}
       role='listbox'
@@ -151,11 +178,21 @@ export function TimeSlotList({
               </span>
             </button>
             {showHints && slot.disabled && slot.reason && (
-              <SlotReasonHint text={labels[slot.reason]} />
+              <SlotReasonHint text={labels[slot.reason]} canHover={canHover} />
             )}
           </div>
         )
       })}
     </div>
+  )
+
+  // One Provider for the whole list rather than one per hint: it is the
+  // ancestor Radix expects, and it lets the tooltips share delay/skip state.
+  return canHover ? (
+    <TooltipPrimitive.Provider delayDuration={100}>
+      {list}
+    </TooltipPrimitive.Provider>
+  ) : (
+    list
   )
 }

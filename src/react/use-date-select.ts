@@ -27,7 +27,8 @@ export interface DayRangeValue {
 }
 
 interface CommonOptions {
-  timeZone: string
+  /** IANA display zone; omit to use the runtime's own zone. */
+  timeZone?: string
   blocks?: RawBlockInput[]
   window?: SelectionWindow
   now?: Instant
@@ -110,15 +111,19 @@ export function useSingleDateSelect(
     [engine],
   )
 
-  return {
-    engine,
-    value,
-    selectDay,
-    clear,
-    isDayDisabled,
-    dayStatus,
-    dayKeyOf: dayKeyFromCalendarDate,
-  }
+  // Memoized so consumers can depend on the returned object identity.
+  return useMemo(
+    () => ({
+      engine,
+      value,
+      selectDay,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      dayKeyOf: dayKeyFromCalendarDate,
+    }),
+    [engine, value, selectDay, clear, isDayDisabled, dayStatus],
+  )
 }
 
 export interface UseDateRangeSelectOptions extends CommonOptions {
@@ -189,13 +194,17 @@ export function useDateRangeSelect(
     [engine],
   )
 
-  return {
-    engine,
-    value,
-    selectDay,
-    clear,
-    isDayDisabled,
-    dayStatus,
-    dayKeyOf: dayKeyFromCalendarDate,
-  }
+  // Memoized so consumers can depend on the returned object identity.
+  return useMemo(
+    () => ({
+      engine,
+      value,
+      selectDay,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      dayKeyOf: dayKeyFromCalendarDate,
+    }),
+    [engine, value, selectDay, clear, isDayDisabled, dayStatus],
+  )
 }

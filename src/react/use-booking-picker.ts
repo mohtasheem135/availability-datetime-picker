@@ -79,6 +79,9 @@ export function dayKeyFromCalendarDate(date: Date): DayKey {
   return `${y}-${m}-${d}`
 }
 
+const firstEnabledSlot = (slots: Slot[]): Instant | null =>
+  slots.find(s => !s.disabled)?.instant ?? null
+
 export function useBookingPicker(
   options: UseBookingPickerOptions,
 ): UseBookingPickerReturn {
@@ -145,9 +148,6 @@ export function useBookingPicker(
     },
     [engine],
   )
-
-  const firstEnabledSlot = (slots: Slot[]): Instant | null =>
-    slots.find(s => !s.disabled)?.instant ?? null
 
   const selectPickupDay = useCallback(
     (day: DayKey) => {
@@ -256,22 +256,43 @@ export function useBookingPicker(
     [engine, editing, value.pickup],
   )
 
-  return {
-    engine,
-    value,
-    phase,
-    editing,
-    verdict,
-    suggestion,
-    selectDay,
-    setEditing,
-    setPickupTime,
-    setReturnTime,
-    applySuggestion,
-    clear,
-    isDayDisabled,
-    dayStatus,
-    dayKeyOf: dayKeyFromCalendarDate,
-    slotsForActiveField,
-  }
+  // Memoized so the returned object is a stable value consumers can depend
+  // on (dep arrays, memo'd children) — every field below is already either
+  // stable or a tracked dependency.
+  return useMemo(
+    () => ({
+      engine,
+      value,
+      phase,
+      editing,
+      verdict,
+      suggestion,
+      selectDay,
+      setEditing,
+      setPickupTime,
+      setReturnTime,
+      applySuggestion,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      dayKeyOf: dayKeyFromCalendarDate,
+      slotsForActiveField,
+    }),
+    [
+      engine,
+      value,
+      phase,
+      editing,
+      verdict,
+      suggestion,
+      selectDay,
+      setPickupTime,
+      setReturnTime,
+      applySuggestion,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      slotsForActiveField,
+    ],
+  )
 }

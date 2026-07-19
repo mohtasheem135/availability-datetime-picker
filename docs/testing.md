@@ -2,11 +2,15 @@
 
 ## What is tested
 
-One suite: [src/core/engine.test.ts](../src/core/engine.test.ts) (~570
-lines, vitest). It is **executable documentation of the engine's behavioural
-contract** — one `describe` block per case, where "case NN" refers to the
-origin app's booking-date analysis document (see
+Two suites. [src/core/engine.test.ts](../src/core/engine.test.ts) (573
+lines, vitest) carries the behavioural matrix and is **executable
+documentation of the engine's behavioural contract** — one `describe` block
+per case, where "case NN" refers to the origin app's booking-date analysis
+document (see
 [provenance-and-sync.md](./provenance-and-sync.md#the-case-nn-numbering)).
+[src/core/value-format.test.ts](../src/core/value-format.test.ts) (79 lines)
+pins the `valueFormat` codecs: lossless round-trips through `epoch-ms`,
+`epoch-seconds` and `iso`, and zone-sensitive day encoding.
 
 | Describe block                     | Contract pinned                                                                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -62,8 +66,8 @@ this package exists to eliminate. Fix the math, never the test.
   packaging/SSR regressions (directives, imports, CSS), not behaviour.
 - **The stylesheet has no visual regression tests**; the CSS collision gate
   checks name collisions only. Dead classes (utilities with no backing
-  token) are not caught — two exist today, see
-  [styling-and-theming.md](./styling-and-theming.md#known-dead-classes-pre-publish-fix-list).
+  token) are not caught — one exists today, see
+  [styling-and-theming.md](./styling-and-theming.md#known-dead-class-pre-publish-fix-list).
 
 ## Adding a test
 

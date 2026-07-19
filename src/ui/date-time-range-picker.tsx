@@ -29,7 +29,7 @@ import {
   decodeInstant,
   encodeInstant,
 } from '../core/value-format'
-import { formatZoneAbbreviation } from '../core/zoned-day'
+import { formatZoneAbbreviation, resolveTimeZone } from '../core/zoned-day'
 import { BookingValue, useBookingPicker } from '../react/use-booking-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { cx } from './cx'
@@ -42,20 +42,52 @@ import { TimeSlotList } from './time-slot-list'
 import { TriggerField } from './trigger-field'
 
 /** `BookingValue` in the consumer's wire format. */
-export interface BookingValueOf<F extends InstantValueFormat> {
+export interface DateTimeRangeValueOf<F extends InstantValueFormat> {
   pickup: FormattedInstant<F> | null
   ret: FormattedInstant<F> | null
 }
 
-export interface BookingDateTimePickerProps<
+/**
+ * Trigger style and the props that only apply to one of them.
+ *
+ * `layout` arranges the two bordered field rows, so it is meaningless for
+ * the search-bar trigger, whose segments are always inline. Modelling that
+ * as a union makes `trigger='search-bar' layout='column'` a compile error
+ * instead of a prop that silently does nothing.
+ *
+ * `showZoneAbbreviation` is deliberately NOT part of this union: the
+ * search-bar trigger never renders the abbreviation, but the prop still
+ * governs the footer's zone note under both triggers.
+ */
+export type DateTimeRangeTriggerProps =
+  | {
+      /** Bordered field rows. Default. */
+      trigger?: 'fields'
+      /**
+       * Trigger-field arrangement: 'row' = one row, two columns;
+       * 'column' = two stacked rows. Default 'row'.
+       */
+      layout?: 'row' | 'column'
+    }
+  | {
+      /** Inline segments for a white search pill. */
+      trigger: 'search-bar'
+      /** Not applicable — the search-bar trigger is always inline. */
+      layout?: never
+    }
+
+export interface DateTimeRangePickerBaseProps<
   F extends InstantValueFormat = 'epoch-ms',
 > {
   blocks: RawBlockInput[]
-  /** IANA zone of the vehicle's location. */
-  timeZone: string
-  value: BookingValueOf<F>
+  /**
+   * IANA zone of the resource's location. Omit to use the viewer's browser
+   * zone — the picker then shows availability in the viewer's own time.
+   */
+  timeZone?: string
+  value: DateTimeRangeValueOf<F>
   onChange: (
-    value: BookingValueOf<F>,
+    value: DateTimeRangeValueOf<F>,
     meta: { complete: boolean; verdict: Verdict | null },
   ) => void
   /**
@@ -69,23 +101,13 @@ export interface BookingDateTimePickerProps<
   /** Fires on open/close — use to refresh availability on open. */
   onOpenChange?: (open: boolean) => void
   labels?: { pickup?: string; return?: string }
-  /**
-   * Trigger style: 'fields' (default, bordered field rows) or 'search-bar'
-   * (inline segments for a white search pill).
-   */
-  trigger?: 'fields' | 'search-bar'
   /** Disable the whole picker (trigger won't open). */
   disabled?: boolean
   /** Why it's disabled — tooltip + muted line under the trigger. */
   disabledReason?: string
   /**
-   * Trigger-field arrangement: 'row' = one row, two columns;
-   * 'column' = two stacked rows. Default 'row'.
-   */
-  layout?: 'row' | 'column'
-  /**
    * When to show the zone abbreviation (CDT, PST, …) in the trigger fields:
-   * 'auto' = only when the viewer's zone differs from the car's zone
+   * 'auto' = only when the viewer's zone differs from the resource's zone
    * (default), 'always', or 'never'. The picker footer always states the
    * zone in full.
    */
@@ -107,6 +129,10 @@ export interface BookingDateTimePickerProps<
   className?: string
 }
 
+export type DateTimeRangePickerProps<
+  F extends InstantValueFormat = 'epoch-ms',
+> = DateTimeRangePickerBaseProps<F> & DateTimeRangeTriggerProps
+
 function formatDuration(ms: number): string {
   const totalHours = Math.round(ms / 3_600_000)
   const days = Math.floor(totalHours / 24)
@@ -117,11 +143,11 @@ function formatDuration(ms: number): string {
   return parts.join(', ') || 'Less than an hour'
 }
 
-export function BookingDateTimePicker<
+export function DateTimeRangePicker<
   F extends InstantValueFormat = 'epoch-ms',
 >({
   blocks,
-  timeZone,
+  timeZone: timeZoneProp,
   value,
   onChange,
   valueFormat = 'epoch-ms' as F,
@@ -140,7 +166,8 @@ export function BookingDateTimePicker<
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
-}: BookingDateTimePickerProps<F>) {
+}: DateTimeRangePickerProps<F>) {
+  const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
 
@@ -199,49 +226,50 @@ export function BookingDateTimePicker<
     if (!open) handleOpenChange(true)
   }
 
+  // Depend on the individual callbacks, not the `picker` object: the hook's
+  // return is memoized, but it still changes whenever `value` does, which
+  // would rebuild the adapter on every selection.
+  const { selectDay, isDayDisabled, dayStatus } = picker
+  const startDay =
+    instantValue.pickup !== null
+      ? instantToDayKey(instantValue.pickup, timeZone)
+      : null
+  const endDay =
+    instantValue.ret !== null
+      ? instantToDayKey(instantValue.ret, timeZone)
+      : null
+
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
-    () => ({
-      engine,
-      selectDay: picker.selectDay,
-      isDayDisabled: picker.isDayDisabled,
-      dayStatus: picker.dayStatus,
-      startDay:
-        instantValue.pickup !== null
-          ? instantToDayKey(instantValue.pickup, timeZone)
-          : null,
-      endDay:
-        instantValue.ret !== null
-          ? instantToDayKey(instantValue.ret, timeZone)
-          : null,
-    }),
-    [engine, picker, instantValue.pickup, instantValue.ret, timeZone],
+    () => ({ engine, selectDay, isDayDisabled, dayStatus, startDay, endDay }),
+    [engine, selectDay, isDayDisabled, dayStatus, startDay, endDay],
   )
 
-  // Slot panel field: the endpoint being edited — but if that endpoint has
-  // no instant yet, fall back to the one that does. Selecting a pickup day
-  // auto-advances `editing` to 'return' while the return is still null;
-  // without the fallback the pickup time list would be hidden at exactly
-  // the moment the user needs it.
+  // The slot panel mirrors the field being edited, so it never contradicts the
+  // phase: while "Select a return date" is shown, the times must be RETURN
+  // times (gated by pickup + minRental), not pickup times. When editing the
+  // return before one is chosen, preview the return slots for the earliest
+  // valid return day — so nothing inside the minimum-rental gap ever looks
+  // selectable, and the first legal return is what the user sees.
   const slotsField: 'pickup' | 'return' | null =
-    editing === 'pickup'
-      ? instantValue.pickup !== null
+    editing === 'return' && instantValue.pickup !== null
+      ? 'return'
+      : instantValue.pickup !== null
         ? 'pickup'
         : instantValue.ret !== null
           ? 'return'
           : null
-      : instantValue.ret !== null
-        ? 'return'
-        : instantValue.pickup !== null
-          ? 'pickup'
-          : null
-  const activeInstant =
+  const slotDayInstant: Instant | null =
     slotsField === 'pickup'
       ? instantValue.pickup
       : slotsField === 'return'
-        ? instantValue.ret
+        ? (instantValue.ret ??
+          (instantValue.pickup !== null
+            ? (engine.minValidReturn(instantValue.pickup) ??
+              instantValue.pickup)
+            : null))
         : null
   const activeDay =
-    activeInstant !== null ? instantToDayKey(activeInstant, timeZone) : null
+    slotDayInstant !== null ? instantToDayKey(slotDayInstant, timeZone) : null
   const activeSlots = React.useMemo(() => {
     if (activeDay === null || slotsField === null) return null
     return slotsField === 'pickup'
@@ -268,7 +296,7 @@ export function BookingDateTimePicker<
   const invalid = verdict !== null && !verdict.ok
 
   // Zone hints only matter when the display zone disagrees with the
-  // viewer's clock (e.g. a consumer passes the vehicle's zone). Resolved
+  // viewer's clock (e.g. a consumer passes the resource's zone). Resolved
   // after mount so server and client render alike.
   const [viewerZone, setViewerZone] = React.useState<string | null>(null)
   React.useEffect(() => {
@@ -280,7 +308,7 @@ export function BookingDateTimePicker<
       viewerZone !== null &&
       viewerZone !== timeZone)
   const zoneNote = showZone
-    ? `Times are in the car's local time (${formatZoneAbbreviation(engine.config.now, timeZone)})`
+    ? `Times are in the resource's local time (${formatZoneAbbreviation(engine.config.now, timeZone)})`
     : null
 
   const trigger =
@@ -390,6 +418,7 @@ export function BookingDateTimePicker<
       </p>
       <TimeSlotList
         slots={activeSlots}
+        dayKey={activeDay}
         selected={
           slotsField === 'pickup' ? instantValue.pickup : instantValue.ret
         }

@@ -4,7 +4,7 @@
  * Every consumer (calendar day states, time slots, CTA verdict, defaults,
  * deep-link validation, suggestions) asks this one engine, so no two surfaces
  * can ever disagree about availability. All interval math is over UTC
- * instants; the vehicle zone shapes only day boundaries and labels.
+ * instants; the resource zone shapes only day boundaries and labels.
  */
 import { mergeBlocks, parseRawBlocks } from './blocks'
 import { SuggestContext, suggestNearestWindow } from './suggest'
@@ -35,6 +35,7 @@ import {
   formatTimeLabel,
   instantToDayKey,
   nextDayStart,
+  resolveTimeZone,
   roundUpToSlotGrid,
 } from './zoned-day'
 
@@ -70,7 +71,7 @@ export function createAvailabilityEngine(
   config: EngineConfig,
 ): AvailabilityEngine {
   const resolved: ResolvedEngineConfig = {
-    timeZone: config.timeZone,
+    timeZone: resolveTimeZone(config.timeZone),
     now: config.now ?? Date.now(),
     minRentalMinutes:
       config.minRentalMinutes ?? ENGINE_DEFAULTS.minRentalMinutes,
@@ -107,6 +108,12 @@ export function createAvailabilityEngine(
   const windowMaxDay = instantToDayKey(windowMax, timeZone)
 
   const dayInfoCache = new Map<DayKey, DayInfo>()
+  // Same lifecycle as dayInfoCache: per-engine, so they invalidate exactly
+  // when the engine rebuilds. Day gating is asked once per calendar cell per
+  // React render, and the answer only depends on the engine's own inputs.
+  const daySlotInstantsCache = new Map<DayKey, Instant[]>()
+  const pickupDayDisabledCache = new Map<DayKey, boolean>()
+  const returnDayDisabledCache = new Map<string, boolean>()
 
   /** Trip-fit padding: a trip must clear every block by the turnaround gap. */
   const paddedStart = (m: MergedInterval): Instant => m.start - turnaroundMs
@@ -176,53 +183,91 @@ export function createAvailabilityEngine(
     return info
   }
 
-  function pickupSlots(day: DayKey): Slot[] {
-    return enumerateDaySlots(day, timeZone, resolved.slotIntervalMinutes).map(
-      instant => {
-        let reason: SlotDisabledReason | undefined
-        if (instant < windowMin) {
-          reason = hasExplicitMin
-            ? 'outside-window'
-            : instant < now
-              ? 'past'
-              : 'lead-time'
-        } else if (instant > windowMax) reason = 'outside-window'
-        else if (!isPickupFree(instant)) reason = 'blocked'
-        else if (minValidReturn(instant) === null) reason = 'min-duration'
-        return {
-          instant,
-          label: formatTimeLabel(instant, timeZone),
-          disabled: reason !== undefined,
-          reason,
-        }
-      },
+  /** Slot ticks of a day. Deterministic per day (zone and interval are fixed
+   * per engine), so it is computed once and shared by the slot and gating
+   * paths. Never handed out — callers map it into fresh arrays. */
+  function daySlotInstants(day: DayKey): Instant[] {
+    const cached = daySlotInstantsCache.get(day)
+    if (cached) return cached
+    const instants = enumerateDaySlots(
+      day,
+      timeZone,
+      resolved.slotIntervalMinutes,
     )
+    daySlotInstantsCache.set(day, instants)
+    return instants
+  }
+
+  // The reason predicates are split out from the Slot builders so day gating
+  // can ask "is every tick disabled?" without formatting ~48 labels it then
+  // throws away.
+  function pickupSlotReason(instant: Instant): SlotDisabledReason | undefined {
+    if (instant < windowMin) {
+      return hasExplicitMin
+        ? 'outside-window'
+        : instant < now
+          ? 'past'
+          : 'lead-time'
+    }
+    if (instant > windowMax) return 'outside-window'
+    if (!isPickupFree(instant)) return 'blocked'
+    if (minValidReturn(instant) === null) return 'min-duration'
+    return undefined
+  }
+
+  function returnSlotReason(
+    instant: Instant,
+    pickup: Instant,
+    clamp: Instant,
+  ): SlotDisabledReason | undefined {
+    if (instant < windowMin && hasExplicitMin) return 'outside-window'
+    if (instant < now && !hasExplicitMin) return 'past'
+    if (instant < pickup + minRentalMs) return 'min-duration'
+    if (instant > clamp) return 'beyond-clamp'
+    return undefined
+  }
+
+  function pickupSlots(day: DayKey): Slot[] {
+    return daySlotInstants(day).map(instant => {
+      const reason = pickupSlotReason(instant)
+      return {
+        instant,
+        label: formatTimeLabel(instant, timeZone),
+        disabled: reason !== undefined,
+        reason,
+      }
+    })
   }
 
   function returnSlots(day: DayKey, pickup: Instant): Slot[] {
     const clamp = maxCheckout(pickup)
-    return enumerateDaySlots(day, timeZone, resolved.slotIntervalMinutes).map(
-      instant => {
-        let reason: SlotDisabledReason | undefined
-        if (instant < windowMin && hasExplicitMin) reason = 'outside-window'
-        else if (instant < now && !hasExplicitMin) reason = 'past'
-        else if (instant < pickup + minRentalMs) reason = 'min-duration'
-        else if (instant > clamp) reason = 'beyond-clamp'
-        return {
-          instant,
-          label: formatTimeLabel(instant, timeZone),
-          disabled: reason !== undefined,
-          reason,
-        }
-      },
-    )
+    return daySlotInstants(day).map(instant => {
+      const reason = returnSlotReason(instant, pickup, clamp)
+      return {
+        instant,
+        label: formatTimeLabel(instant, timeZone),
+        disabled: reason !== undefined,
+        reason,
+      }
+    })
   }
 
   function isPickupDayDisabled(day: DayKey): boolean {
-    if (day < windowMinDay || day > windowMaxDay) return true
-    const status = dayInfo(day).status
-    if (status === 'blocked' || status === 'checkout-only') return true
-    return pickupSlots(day).every(slot => slot.disabled)
+    const cached = pickupDayDisabledCache.get(day)
+    if (cached !== undefined) return cached
+
+    let result: boolean
+    if (day < windowMinDay || day > windowMaxDay) {
+      result = true
+    } else {
+      const status = dayInfo(day).status
+      result =
+        status === 'blocked' ||
+        status === 'checkout-only' ||
+        daySlotInstants(day).every(i => pickupSlotReason(i) !== undefined)
+    }
+    pickupDayDisabledCache.set(day, result)
+    return result
   }
 
   function isDaySelectable(day: DayKey): boolean {
@@ -232,8 +277,21 @@ export function createAvailabilityEngine(
   }
 
   function isReturnDayDisabled(day: DayKey, pickup: Instant): boolean {
-    if (day < instantToDayKey(pickup, timeZone)) return true
-    return returnSlots(day, pickup).every(slot => slot.disabled)
+    const key = `${day}|${pickup}`
+    const cached = returnDayDisabledCache.get(key)
+    if (cached !== undefined) return cached
+
+    let result: boolean
+    if (day < instantToDayKey(pickup, timeZone)) {
+      result = true
+    } else {
+      const clamp = maxCheckout(pickup)
+      result = daySlotInstants(day).every(
+        i => returnSlotReason(i, pickup, clamp) !== undefined,
+      )
+    }
+    returnDayDisabledCache.set(key, result)
+    return result
   }
 
   function validateRange(pickup: Instant, ret: Instant): Verdict {

@@ -33,7 +33,7 @@ Requirements: React 18 or 19. The package is **ESM-only** and ships
 ```tsx
 import { useState } from 'react'
 import {
-  BookingDateTimePicker,
+  DateTimeRangePicker,
   BookingValue,
 } from 'availability-datetime-picker'
 import 'availability-datetime-picker/styles.css'
@@ -43,7 +43,7 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 export function TripDates() {
   const [value, setValue] = useState<BookingValue>({ pickup: null, ret: null })
   return (
-    <BookingDateTimePicker
+    <DateTimeRangePicker
       blocks={[
         // Half-open [start, end): `end` is the instant availability resumes.
         {
@@ -69,13 +69,13 @@ export function TripDates() {
 
 | You need                                                | Component                                     | Value type                                |
 | ------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- |
-| Trip range with pickup/return times, availability-aware | `BookingDateTimePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
+| Trip range with pickup/return times, availability-aware | `DateTimeRangePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
 | One date + one time, 30-min slots                       | `SingleDateTimePicker` (precision `'slots'`)  | `Instant \| null` — epoch ms              |
 | One date + exact-minute time                            | `SingleDateTimePicker` (precision `'minute'`) | `Instant \| null` — epoch ms              |
 | One date, no time                                       | `SingleDatePicker`                            | `DayKey \| null` — `'yyyy-MM-dd'` string  |
 | Date range, no time (filters)                           | `DateOnlyRangePicker`                         | `DayRangeValue { from, to }` — `DayKey`s  |
 
-All five share the engine, calendar, shell, and tokens. See
+All four share the engine, calendar, shell, and tokens. See
 [docs/usage.md](./docs/usage.md) for per-mode quick-starts, the config
 cookbook, and troubleshooting; [docs/limitations.md](./docs/limitations.md)
 for explicit exclusions.

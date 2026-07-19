@@ -53,6 +53,7 @@ server-side validation of what a client picker produced.
 | [zoned-day.ts](../src/core/zoned-day.ts)     | All zone-aware helpers: day-key ↔ instant conversion, day boundaries, slot enumeration, wall-clock round-up, label formatting, `Date` interop. The only file that touches `@date-fns/tz` / `Intl`. |
 | [engine.ts](../src/core/engine.ts)           | `createAvailabilityEngine(raw, config)` — the factory returning the `AvailabilityEngine` object every other layer consumes. Day classification, slot gating, range/instant validation, clamps, defaults. |
 | [suggest.ts](../src/core/suggest.ts)         | `suggestNearestWindow` — Turo-style nearest-valid-window search (Manhattan distance over slot ticks, duration deviation weighted 2×). Engine wires its own internals in via `SuggestContext`. |
+| [value-format.ts](../src/core/value-format.ts) | `encodeInstant`/`decodeInstant`/`encodeDay`/`decodeDay` — the `valueFormat` codecs (`'epoch-ms'`, `'epoch-seconds'`, `'iso'`, `'day-key'`). Translate at the component boundary; engine math stays epoch ms. |
 | [index.ts](../src/core/index.ts)             | The `/core` subpath barrel (server-safe exports).                                                                                                                |
 | [engine.test.ts](../src/core/engine.test.ts) | The vitest matrix — one `describe` per behavioural case. See [testing.md](./testing.md).                                                                        |
 
@@ -99,7 +100,7 @@ server-side validation of what a client picker produced.
 consumer props { blocks, timeZone, value, config, onChange }
         │
         ▼
-entry component (e.g. BookingDateTimePicker)
+entry component (e.g. DateTimeRangePicker)
         │  builds EngineConfig = { timeZone, ...config }
         ▼
 headless hook (e.g. useBookingPicker)

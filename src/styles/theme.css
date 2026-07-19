@@ -1,10 +1,12 @@
 /**
- * Design tokens for @aetheraiapp/datetime-picker.
+ * Design tokens for availability-datetime-picker.
  *
  * Two-level indirection is the theming API: every Tailwind theme variable
  * points at a runtime `--bdp-*` custom property with a hardcoded default.
  * Consumers retheme at runtime — no Tailwind, no rebuild — by setting the
- * `--bdp-*` properties on :root (or any ancestor of the picker):
+ * `--bdp-*` properties on :root. Set them at the root, not on a wrapper —
+ * the popover and drawer portal to <body>, so wrapper-scoped variables
+ * never reach them:
  *
  *   :root {
  *     --bdp-primary: #7c3aed;

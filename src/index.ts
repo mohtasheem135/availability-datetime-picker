@@ -34,6 +34,7 @@ export {
   formatZoneAbbreviation,
   instantToDayKey,
   localDateToDayKey,
+  resolveTimeZone,
   wallTimeParts,
   wallTimeToInstant,
 } from './core/zoned-day'
@@ -85,11 +86,11 @@ export type {
 } from './react/use-date-select'
 
 // Styled components — one per selection mode (docs/usage.md has the decision table)
-export { BookingDateTimePicker } from './ui/booking-date-time-picker'
+export { DateTimeRangePicker } from './ui/date-time-range-picker'
 export type {
-  BookingDateTimePickerProps,
-  BookingValueOf,
-} from './ui/booking-date-time-picker'
+  DateTimeRangePickerProps,
+  DateTimeRangeValueOf,
+} from './ui/date-time-range-picker'
 export { SingleDateTimePicker } from './ui/single-date-time-picker'
 export type { SingleDateTimePickerProps } from './ui/single-date-time-picker'
 export { SingleDatePicker } from './ui/single-date-picker'

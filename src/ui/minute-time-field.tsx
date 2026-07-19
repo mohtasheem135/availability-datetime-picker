@@ -36,6 +36,13 @@ export function MinuteTimeField({
   onChange,
   className,
 }: MinuteTimeFieldProps) {
+  // Ids must be instance-scoped: two pickers on one page would otherwise
+  // emit duplicate ids and every <label> would bind to whichever mounted
+  // first.
+  const fieldId = React.useId()
+  const hourId = `${fieldId}-hour`
+  const minuteId = `${fieldId}-minute`
+
   const parts = value !== null ? wallTimeParts(value, timeZone) : null
   const hours24 = parts?.hours ?? 10
   const minutes = parts?.minutes ?? 0
@@ -53,11 +60,11 @@ export function MinuteTimeField({
   return (
     <div className={cx('flex items-center gap-2', className)}>
       <ClockIcon size={14} className='shrink-0 text-bdp-muted-foreground' />
-      <label className='sr-only' htmlFor='minute-field-hour'>
+      <label className='sr-only' htmlFor={hourId}>
         Hour
       </label>
       <select
-        id='minute-field-hour'
+        id={hourId}
         className={selectClass}
         disabled={disabled}
         value={hour12}
@@ -70,11 +77,11 @@ export function MinuteTimeField({
         ))}
       </select>
       <span className='text-sm text-bdp-muted-foreground'>:</span>
-      <label className='sr-only' htmlFor='minute-field-minute'>
+      <label className='sr-only' htmlFor={minuteId}>
         Minute
       </label>
       <select
-        id='minute-field-minute'
+        id={minuteId}
         className={selectClass}
         disabled={disabled}
         value={minutes}

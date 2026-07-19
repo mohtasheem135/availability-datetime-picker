@@ -180,16 +180,30 @@ export function useSinglePicker(
     [engine],
   )
 
-  return {
-    engine,
-    value,
-    verdict,
-    selectDay,
-    setTime,
-    clear,
-    isDayDisabled,
-    dayStatus,
-    dayKeyOf: dayKeyFromCalendarDate,
-    slotsFor,
-  }
+  // Memoized so consumers can depend on the returned object identity.
+  return useMemo(
+    () => ({
+      engine,
+      value,
+      verdict,
+      selectDay,
+      setTime,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      dayKeyOf: dayKeyFromCalendarDate,
+      slotsFor,
+    }),
+    [
+      engine,
+      value,
+      verdict,
+      selectDay,
+      setTime,
+      clear,
+      isDayDisabled,
+      dayStatus,
+      slotsFor,
+    ],
+  )
 }
