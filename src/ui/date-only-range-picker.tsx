@@ -14,7 +14,7 @@ import {
   decodeDay,
   encodeDay,
 } from '../core/value-format'
-import { dayStart } from '../core/zoned-day'
+import { dayStart, resolveTimeZone } from '../core/zoned-day'
 import { DayRangeValue, useDateRangeSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { cx } from './cx'
@@ -32,7 +32,8 @@ export interface DayRangeValueOf<F extends DayValueFormat> {
 export interface DateOnlyRangePickerProps<
   F extends DayValueFormat = 'day-key',
 > {
-  timeZone: string
+  /** IANA display zone; omit to use the viewer's browser zone. */
+  timeZone?: string
   value: DayRangeValueOf<F>
   onChange: (value: DayRangeValueOf<F>, meta: { complete: boolean }) => void
   /**
@@ -55,7 +56,7 @@ export interface DateOnlyRangePickerProps<
 }
 
 export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
-  timeZone,
+  timeZone: timeZoneProp,
   value,
   onChange,
   valueFormat = 'day-key' as F,
@@ -70,6 +71,7 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   tabletBreakpointPx = 1024,
   className,
 }: DateOnlyRangePickerProps<F>) {
+  const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
   const isMobile = useIsBelowBreakpoint(mobileBreakpointPx)
@@ -105,16 +107,20 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
 
   const { engine } = picker
 
+  // Individual callbacks, not the `picker` object — see the note in
+  // booking-date-time-picker.
+  const { selectDay, isDayDisabled, dayStatus } = picker
+
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
     () => ({
       engine,
-      selectDay: picker.selectDay,
-      isDayDisabled: picker.isDayDisabled,
-      dayStatus: picker.dayStatus,
+      selectDay,
+      isDayDisabled,
+      dayStatus,
       startDay: rangeValue.from,
       endDay: rangeValue.to,
     }),
-    [engine, picker, rangeValue.from, rangeValue.to],
+    [engine, selectDay, isDayDisabled, dayStatus, rangeValue.from, rangeValue.to],
   )
 
   const trigger = (

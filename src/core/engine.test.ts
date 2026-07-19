@@ -15,7 +15,12 @@ import { describe, expect, it } from 'vitest'
 
 import { createAvailabilityEngine } from './engine'
 import { RawBlockInput, dateOnlyConfig, singleInstantConfig } from './types'
-import { endOfDay, enumerateDaySlots, roundUpToSlotGrid } from './zoned-day'
+import {
+  endOfDay,
+  enumerateDaySlots,
+  resolveTimeZone,
+  roundUpToSlotGrid,
+} from './zoned-day'
 
 const LA = 'America/Los_Angeles'
 
@@ -555,6 +560,22 @@ describe('single-instant semantics', () => {
     // config; with minRentalMinutes 0 it is enabled.
     const slots = eng.pickupSlots('2026-01-09')
     expect(slots.find(s => s.label === '11:30 PM')?.disabled).toBe(false)
+  })
+})
+
+describe('optional timeZone falls back to the runtime zone', () => {
+  const runtimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+  it('resolveTimeZone returns the given zone, or the runtime zone when absent', () => {
+    expect(resolveTimeZone(LA)).toBe(LA)
+    expect(resolveTimeZone(undefined)).toBe(runtimeZone)
+    expect(resolveTimeZone('')).toBe(runtimeZone)
+    expect(resolveTimeZone('   ')).toBe(runtimeZone)
+  })
+
+  it('engine resolves an omitted config.timeZone to the runtime zone', () => {
+    const eng = createAvailabilityEngine([], { now: NOW })
+    expect(eng.config.timeZone).toBe(runtimeZone)
   })
 })
 

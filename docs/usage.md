@@ -8,7 +8,7 @@ Practical how-to for `availability-datetime-picker`. The
 
 | You need                                                               | Component                                     | Value type                                |
 | ---------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- |
-| Trip range with pickup/return times (30-min slots, availability-aware) | `BookingDateTimePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
+| Trip range with pickup/return times (30-min slots, availability-aware) | `DateTimeRangePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
 | One date + one time, 30-min slots                                      | `SingleDateTimePicker` (precision `'slots'`)  | `Instant \| null` — epoch ms              |
 | One date + exact-minute time (e.g. actual return time)                 | `SingleDateTimePicker` (precision `'minute'`) | `Instant \| null` — epoch ms              |
 | One date, no time (e.g. a service date)                                | `SingleDatePicker`                            | `DayKey \| null` — `'yyyy-MM-dd'`         |
@@ -23,16 +23,16 @@ drawer <768 px), and design tokens.
 
 ```tsx
 import {
-  BookingDateTimePicker,
+  DateTimeRangePicker,
   BookingValue,
   RawBlockInput,
 } from 'availability-datetime-picker'
 
 const [value, setValue] = useState<BookingValue>({ pickup: null, ret: null })
 
-<BookingDateTimePicker
+<DateTimeRangePicker
   blocks={rawBlocks}                 // RawBlockInput[] (epoch ms, half-open [start,end)); [] if none
-  timeZone={viewerZone}              // display-only; values stay UTC epochs
+  timeZone={viewerZone}              // optional & display-only (values stay UTC epochs); omit to use the browser's zone
   value={value}
   onChange={(next, { complete, verdict }) => {
     setValue(next)
@@ -146,7 +146,7 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
 - **`disabled` + `disabledReason`** — greys the trigger, blocks opening,
   shows the reason as a tooltip + muted line (all entry components).
 - **`trigger='search-bar'`** — inline pill segments for a search hero (on
-  `BookingDateTimePicker`).
+  `DateTimeRangePicker`).
 - **Trigger clicks while open re-target, never close.** Clicking
   Pickup/Return with the picker already open switches the edited endpoint in
   place. Close via Done, Esc, or a true outside click.
@@ -185,6 +185,7 @@ will not reach it.
 | `--bdp-destructive`           | `oklch(0.577 0.245 27.325)` | invalid state                   |
 | `--bdp-ring`                  | `oklch(0.708 0 0)`          | focus-visible ring              |
 | `--bdp-red-pale`              | `#fee8e8`                   | invalid tint                    |
+| `--bdp-warning`               | `#d97706`                   | partial-day dot                 |
 | `--bdp-border-muted`          | `#e8e2da`                   | default borders                 |
 | `--bdp-border-muted-strong`   | `#d8d0c4`                   | emphasis borders, drawer handle |
 | `--bdp-radius-xs/sm/md/lg`    | `6px / 10px / 14px / 20px`  | radius scale                    |
@@ -203,7 +204,7 @@ mount. This avoids fighting between half-picked state and URL round-trips.
 ### Refresh availability on open
 
 ```tsx
-<BookingDateTimePicker
+<DateTimeRangePicker
   onOpenChange={open => {
     if (open) refetchBlocks()
   }}

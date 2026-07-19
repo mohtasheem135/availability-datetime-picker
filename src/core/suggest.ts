@@ -1,8 +1,8 @@
 /**
  * Nearest-valid-window search (Turo-style): instead of a dead "unavailable"
  * error, find the bookable window closest to what the user asked for,
- * measured in Manhattan distance over slot ticks — |Δstart| + |Δduration| —
- * with duration deviation weighted heavier: shifting a trip beats
+ * measured in Manhattan distance over slot ticks — |Δstart| + 2·|Δduration| —
+ * so losing duration costs double: shifting a trip beats
  * shortening it.
  */
 import { BookingWindow, Instant } from './types'

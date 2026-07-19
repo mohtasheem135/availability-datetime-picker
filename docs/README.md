@@ -8,21 +8,22 @@ codebase without prior context. Start here.
 
 | Doc                                                  | Read it to understand…                                                                                                             |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [architecture.md](./architecture.md)                 | The three-layer design, every file's role, data flow, entry points, and dependency rules. **Read this first.**                      |
-| [core-engine.md](./core-engine.md)                   | The pure availability engine: types, interval semantics, day classification, slot enumeration, validation, suggestions.             |
-| [react-hooks.md](./react-hooks.md)                   | The headless layer: the four state-machine hooks, the anti-wipe contract, controlled/uncontrolled value handling.                    |
-| [ui-components.md](./ui-components.md)               | The styled layer: every component, its props, the responsive shell, the calendar styling strategy.                                   |
-| [styling-and-theming.md](./styling-and-theming.md)   | The CSS pipeline: Tailwind-v4-at-build-time, cascade layers, the `--bdp-*` token indirection, the scoped `.bdp` reset.               |
-| [build-tooling-and-ci.md](./build-tooling-and-ci.md) | Build pipeline, the three guard scripts, package exports, CI matrix, release automation, examples-as-gates.                          |
-| [testing.md](./testing.md)                           | The engine test matrix, the timezone-independence requirement, what is and is not covered.                                           |
-| [design-decisions.md](./design-decisions.md)         | The invariants and the *why* behind them — what must not be broken by future changes, plus known issues.                             |
-| [design-principles.md](./design-principles.md)       | The visual/interaction rules for `src/ui/`: geometry, borders, accent use, footers, explain-don't-trap, token routing.               |
-| [performance.md](./performance.md)                   | Measured bundle sizes (per entry, gzip), dependency impact, engine benchmarks, render-path characteristics, methodology.             |
-| [provenance-and-sync.md](./provenance-and-sync.md)   | Where this code came from (extraction from a production app), the sync contract with the origin repo, and the "case NN" numbering.   |
+| [architecture.md](./architecture.md)                 | The three-layer design, every file's role, data flow, entry points, and dependency rules. **Read this first.**                     |
+| [core-engine.md](./core-engine.md)                   | The pure availability engine: types, interval semantics, day classification, slot enumeration, validation, suggestions.            |
+| [react-hooks.md](./react-hooks.md)                   | The headless layer: the four state-machine hooks, the anti-wipe contract, controlled/uncontrolled value handling.                  |
+| [ui-components.md](./ui-components.md)               | The styled layer: every component, its props, the responsive shell, the calendar styling strategy.                                 |
+| [styling-and-theming.md](./styling-and-theming.md)   | The CSS pipeline: Tailwind-v4-at-build-time, cascade layers, the `--bdp-*` token indirection, the scoped `.bdp` reset.             |
+| [build-tooling-and-ci.md](./build-tooling-and-ci.md) | Build pipeline, the three guard scripts, package exports, CI matrix, release automation, examples-as-gates.                        |
+| [testing.md](./testing.md)                           | The engine test matrix, the timezone-independence requirement, what is and is not covered.                                         |
+| [design-decisions.md](./design-decisions.md)         | The invariants and the _why_ behind them — what must not be broken by future changes, plus known issues.                           |
+| [design-principles.md](./design-principles.md)       | The visual/interaction rules for `src/ui/`: geometry, borders, accent use, footers, explain-don't-trap, token routing.             |
+| [performance.md](./performance.md)                   | Measured bundle sizes (per entry, gzip), dependency impact, engine benchmarks, render-path characteristics, methodology.           |
+| [provenance-and-sync.md](./provenance-and-sync.md)   | Where this code came from (extraction from a production app), the sync contract with the origin repo, and the "case NN" numbering. |
 
 User-facing docs (kept separate from the internals set above):
 
 - [usage.md](./usage.md) — practical how-to: component decision table, quick-starts, config cookbook, theming table, troubleshooting.
+- [timezone-scenarios.md](./timezone-scenarios.md) — plain-English guide to the `timeZone` prop: what it does, what breaks if you pass the viewer's zone instead of the resource's, and the storage/validation/email rules that follow. Worked examples with real numbers.
 - [limitations.md](./limitations.md) — explicit exclusions and what closing each one would take.
 - [../README.md](../README.md) — npm-facing overview: install, quick start, component table.
 - [../CONTRIBUTING.md](../CONTRIBUTING.md) — contributor workflow.
@@ -33,7 +34,7 @@ User-facing docs (kept separate from the internals set above):
 booking-style products (car rental, lodging, equipment hire), built around a
 single idea borrowed from Turo/Airbnb: **an invalid selection must be
 unselectable, not caught-and-wiped after the fact**. Blocked periods, minimum
-trip duration, lead time, and booking horizon are enforced *while picking* —
+trip duration, lead time, and booking horizon are enforced _while picking_ —
 the calendar day states, the time-slot lists, the CTA verdict, and the
 deep-link validation all derive from one pure engine
 ([src/core/engine.ts](../src/core/engine.ts)), so no two surfaces can ever
@@ -45,7 +46,7 @@ minute), a single date picker, and a date-only range picker.
 ## Five facts that prevent most misreadings
 
 1. **All math is over UTC epoch milliseconds** (`Instant`). The `timeZone`
-   prop is *display-only* — it decides where calendar days begin/end and how
+   prop is _display-only_ — it decides where calendar days begin/end and how
    labels read; it never converts a value. See
    [design-decisions.md](./design-decisions.md#timezone-policy).
 2. **Blocks are half-open `[start, end)`** — `end` is the exact instant the
@@ -53,8 +54,8 @@ minute), a single date picker, and a date-only range picker.
    `turnaroundMinutes > 0`).
 3. **Date-only values are `DayKey` strings** (`'yyyy-MM-dd'`), never `Date`
    objects — a string is zone-unambiguous.
-4. **Blocked calendar days stay clickable.** They are *not* react-day-picker
-   `disabled` days: a tap explains *why* the day is unavailable, and the
+4. **Blocked calendar days stay clickable.** They are _not_ react-day-picker
+   `disabled` days: a tap explains _why_ the day is unavailable, and the
    state machine guarantees the click cannot produce a selection.
 5. **The engine test matrix must pass under any runtime zone** —
    `TZ=UTC` and `TZ=Pacific/Kiritimati` are both exercised in CI. A change

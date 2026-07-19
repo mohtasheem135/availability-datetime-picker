@@ -3,8 +3,7 @@
 ## Package shape ([package.json](../package.json))
 
 - **Name**: `availability-datetime-picker` (renamed from the working title
-  `@aetheraiapp/datetime-picker`; a few comments may still say the old
-  name). Version 0.1.0, MIT.
+  `@aetheraiapp/datetime-picker`). Version 0.1.0, MIT.
 - **ESM-only** (`"type": "module"`), no CommonJS build
   ([limitations.md](./limitations.md) #8).
 - **Exports**:

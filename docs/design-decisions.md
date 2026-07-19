@@ -135,17 +135,15 @@ revisit if profiling ever flags the calendar
 
 ## 12. Known issues (current, concrete)
 
-1. **Two dead utility classes** — `shadow-focus-v2` (trigger active glow)
-   and `after:bg-amber` (**partial-day dot renders invisible**). Origin-app
-   tokens that missed the `bdp-` renaming pass; fix before publish. Details
-   + suggested fixes in
-   [styling-and-theming.md](./styling-and-theming.md#known-dead-classes-pre-publish-fix-list).
+1. **One dead utility class** — `shadow-focus-v2` (trigger active glow).
+   An origin-app token that missed the `bdp-` renaming pass; fix before
+   publish. Details + suggested fix in
+   [styling-and-theming.md](./styling-and-theming.md#known-dead-class-pre-publish-fix-list).
 2. **No hook/component tests** — engine only
    ([testing.md](./testing.md#what-is-not-tested-known-coverage-gaps)).
-3. **Comment drift** — a few file headers still reference the pre-rename
-   package name (`@aetheraiapp/datetime-picker`, e.g. theme.css) and origin
-   wording ("vehicle's time zone" in types.ts/range-calendar.tsx where the
-   API is resource-agnostic).
+3. **Prettier gate is red** — `npm run format:check` (run by CI) fails on
+   17 pre-existing files. Either run `npm run format` or narrow the gate;
+   until then the CI signal is noise.
 
 Deliberate exclusions (not bugs) live in
 [limitations.md](./limitations.md).

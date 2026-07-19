@@ -22,7 +22,7 @@ export interface ParsedBlocks {
  * Validate untrusted input. Malformed entries are never silently dropped:
  * every anomaly produces an issue the caller can report (case 16). Inverted
  * ranges are swapped rather than discarded — over-blocking is safer than
- * offering a booked car.
+ * offering a booked resource.
  */
 export function parseRawBlocks(raw: RawBlockInput[]): ParsedBlocks {
   const blocks: AvailabilityBlock[] = []

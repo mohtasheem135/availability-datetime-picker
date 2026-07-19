@@ -1,7 +1,7 @@
 /**
  * Core types for the booking date-time picker availability engine.
  *
- * All engine math operates on UTC epoch milliseconds (`Instant`). The vehicle's
+ * All engine math operates on UTC epoch milliseconds (`Instant`). The resource's
  * IANA time zone is used only to compute day boundaries and render labels —
  * never for interval arithmetic.
  */
@@ -9,7 +9,7 @@
 /** Epoch milliseconds, UTC. */
 export type Instant = number
 
-/** Calendar day key, `yyyy-MM-dd`, in the vehicle's time zone. */
+/** Calendar day key, `yyyy-MM-dd`, in the resource's time zone. */
 export type DayKey = string
 
 export type BlockKind =
@@ -27,7 +27,7 @@ export interface RawBlockInput {
 
 /**
  * A validated block. Intervals are half-open `[start, end)`:
- * `end` is the first instant the vehicle is free again.
+ * `end` is the first instant the resource is free again.
  */
 export interface AvailabilityBlock {
   id: string
@@ -63,8 +63,13 @@ export interface SelectionWindow {
 }
 
 export interface EngineConfig {
-  /** IANA display zone (day boundaries + labels only — never conversion). */
-  timeZone: string
+  /**
+   * IANA display zone (day boundaries + labels only — never conversion).
+   * Optional: when omitted, the engine falls back to the runtime's own zone
+   * (the browser's on the client, the host's on a server) via
+   * {@link resolveTimeZone}.
+   */
+  timeZone?: string
   /** Injectable clock for tests; defaults to `Date.now()` at creation. */
   now?: Instant
   /** Minimum trip duration. Default 420 (7 h). */
@@ -116,7 +121,7 @@ export type SlotDisabledReason =
 
 export interface Slot {
   instant: Instant
-  /** Wall-clock label in the vehicle zone, e.g. "10:30 AM". */
+  /** Wall-clock label in the resource zone, e.g. "10:30 AM". */
   label: string
   disabled: boolean
   reason?: SlotDisabledReason
@@ -147,9 +152,9 @@ export interface BookingWindow {
 }
 
 /**
- * Product defaults applied when `EngineConfig` omits a field. All are
- * client-side constants (the backend exposes no host-configurable trip
- * settings yet) — override any of them per engine via the config object.
+ * Product defaults applied when `EngineConfig` omits a field. The package
+ * has no settings source of its own — override any of them per engine via
+ * the config object.
  */
 export const ENGINE_DEFAULTS = {
   /**
@@ -195,7 +200,7 @@ export const MINUTE_MS = 60_000
  * stays mandatory even without times — one availability truth.
  */
 export function dateOnlyConfig(opts: {
-  timeZone: string
+  timeZone?: string
   now?: Instant
   window?: SelectionWindow
 }): EngineConfig {
@@ -214,7 +219,7 @@ export function dateOnlyConfig(opts: {
  * lookahead; the window and blocks gate the instant.
  */
 export function singleInstantConfig(opts: {
-  timeZone: string
+  timeZone?: string
   now?: Instant
   window?: SelectionWindow
   slotIntervalMinutes?: number

@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * Pickup/Return field row for the booking card: shows the selected instant
- * in the vehicle's local time and opens the picker on the matching endpoint.
+ * Default trigger row: shows the selected value in the resource's local
+ * time and opens the picker on the matching endpoint. `displayMode='date'`
+ * renders a day label for the date-only modes.
  */
 import * as React from 'react'
 
@@ -22,7 +23,7 @@ interface TriggerFieldProps extends React.ComponentProps<'button'> {
   /** 'datetime' (default) or 'date' for date-only modes. */
   displayMode?: 'datetime' | 'date'
   /** Render the zone abbreviation next to the time (shown when the viewer
-   *  is in a different zone than the car). */
+   *  is in a different zone than the resource). */
   showZone?: boolean
   active?: boolean
   invalid?: boolean
@@ -86,7 +87,7 @@ export const TriggerField = React.forwardRef<
           {showZone && (
             <span
               className='text-[10px] text-bdp-muted-foreground'
-              title={`Times are shown in the car's local time zone (${timeZone})`}
+              title={`Times are shown in the resource's local time zone (${timeZone})`}
             >
               {formatZoneAbbreviation(instant, timeZone)}
             </span>

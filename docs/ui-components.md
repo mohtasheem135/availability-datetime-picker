@@ -9,7 +9,7 @@ Tailwind (see [styling-and-theming.md](./styling-and-theming.md)).
 ## Component composition
 
 ```
-BookingDateTimePicker ─┐
+DateTimeRangePicker ─┐
 SingleDateTimePicker ──┤            ┌─ RangeCalendar (react-day-picker)
 SingleDatePicker ──────┼─ PickerShell ─┤─ TimeSlotList / MinuteTimeField
 DateOnlyRangePicker ───┘  (popover /  │─ DayReasonHint / SuggestionBanner
@@ -83,7 +83,7 @@ Styling strategy — the part most likely to regress if edited casually:
 
 ## Entry components
 
-### `BookingDateTimePicker`
+### `DateTimeRangePicker`
 
 [booking-date-time-picker.tsx](../src/ui/booking-date-time-picker.tsx) —
 trip range + times over `useBookingPicker`.
@@ -109,7 +109,7 @@ knowing when reviewing:
 - **Zone hints**: the viewer's zone is resolved **after mount**
   (`useEffect` + `Intl.DateTimeFormat().resolvedOptions().timeZone`) so
   server and client render alike. With `showZoneAbbreviation='auto'`, the
-  abbreviation and the footer note ("Times are in the car's local time")
+  abbreviation and the footer note ("Times are in the resource's local time")
   appear only when the display zone differs from the viewer's clock.
 - **Notices area**: `DayReasonHint` after a blocked attempt (cleared on any
   successful change, and on close), `SuggestionBanner` when the complete

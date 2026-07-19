@@ -1,6 +1,6 @@
 /**
- * Vendored minimal icons: the package must not depend on the host app's
- * icon set (and the app forbids lucide-react in new code).
+ * Vendored minimal icons: the package ships its own SVGs rather than
+ * depending on an icon library, so consumers inherit no icon-set dependency.
  */
 import * as React from 'react'
 

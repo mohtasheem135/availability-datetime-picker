@@ -1,6 +1,6 @@
 {
   "name": "availability-datetime-picker",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Availability-aware date & time pickers for React — a pure booking engine, headless hooks, and styled components for range, single date-time, and date-only selection.",
   "license": "MIT",
   "type": "module",
@@ -11,7 +11,7 @@
     "type": "git",
     "url": "git+https://github.com/mohtasheem135/availability-datetime-picker.git"
   },
-  "homepage": "https://github.com/mohtasheem135/availability-datetime-picker#readme",
+  "homepage": "https://picker-cookbook-eta.vercel.app/",
   "bugs": "https://github.com/mohtasheem135/availability-datetime-picker/issues",
   "keywords": [
     "react",
