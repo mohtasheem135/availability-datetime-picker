@@ -20,14 +20,28 @@ way to see changes.
   `Intl`); `react/` is headless; `ui/` is styled. Nothing imports upward.
 - **Timezone policy:** values are UTC epoch ms everywhere; `timeZone` is
   display-only. Every engine change must pass `npm run test:tz`.
-- **Styling:** custom tokens/utilities must be `bdp`-namespaced (the CSS
-  collision gate enforces stock-name/custom-value conflicts). Never add
-  global (unscoped) CSS — the element reset lives under `.bdp` roots only.
+- **Styling:** utilities compile with Tailwind's `prefix(adp)` and ship
+  **unlayered**; runtime theming tokens stay `--bdp-*`. Write classes as
+  `adp:flex`, `adp:hover:bg-bdp-accent`. Never add global (unscoped) CSS —
+  note _unlayered_ is not _unscoped_: the sheet is safe only because every
+  selector is prefixed, so hand-written CSS must stay under `.bdp` roots.
+  Three build guards enforce this (`check-css-collisions`, `check-css-classes`,
+  and the `check-directives` RSC gate); a class with no backing token fails the
+  build rather than silently producing no CSS.
 - **RSC safety:** client modules keep `'use client'`; the directive gate
   checks dist. Anything importable from `/core` must stay server-safe.
-- **Changesets:** user-facing changes need `npx changeset` in the PR.
+- **Changelog:** user-facing changes add their entry to `CHANGELOG.md` under
+  the unreleased heading, in the same PR.
 
 ## Releasing
 
-Merges to `main` with changesets open a release PR (version bump +
-CHANGELOG); merging that PR publishes to npm with provenance.
+Tag-driven. Bump `version` in `package.json`, add the matching `CHANGELOG.md`
+section, commit, then push a tag:
+
+```bash
+git tag v1.1.0 && git push origin main --tags
+```
+
+`.github/workflows/release.yml` verifies the tag matches `package.json`,
+re-runs the full gate set, and publishes with npm provenance. A mismatched tag
+fails before anything reaches the registry.

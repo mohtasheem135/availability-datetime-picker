@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 
 import {
-  BookingDateTimePicker,
   BookingValue,
   DateOnlyRangePicker,
+  DateTimeRangePicker,
   DayRangeValue,
   Instant,
   RawBlockInput,
@@ -83,8 +83,8 @@ export function App() {
       <h1>availability-datetime-picker — playground (no Tailwind)</h1>
 
       <section>
-        <h2>1 · BookingDateTimePicker — range + time, blocked dates</h2>
-        <BookingDateTimePicker
+        <h2>1 · DateTimeRangePicker — range + time, blocked dates</h2>
+        <DateTimeRangePicker
           blocks={blocks}
           timeZone={ZONE}
           value={range}
@@ -94,7 +94,7 @@ export function App() {
       </section>
 
       <section>
-        <h2>2 · BookingDateTimePicker — trigger=&quot;search-bar&quot;</h2>
+        <h2>2 · DateTimeRangePicker — trigger=&quot;search-bar&quot;</h2>
         <div
           style={{
             background: '#fff',
@@ -103,7 +103,7 @@ export function App() {
             padding: 4,
           }}
         >
-          <BookingDateTimePicker
+          <DateTimeRangePicker
             blocks={[]}
             timeZone={ZONE}
             value={searchRange}
@@ -162,7 +162,7 @@ export function App() {
           {purple ? 'Reset theme' : 'Switch to purple theme'}
         </button>
         <div style={{ height: 12 }} />
-        <BookingDateTimePicker
+        <DateTimeRangePicker
           blocks={[]}
           timeZone={ZONE}
           value={themed}

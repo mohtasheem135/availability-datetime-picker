@@ -1,0 +1,40 @@
+/*
+ * A DELIBERATELY HOSTILE consumer stylesheet.
+ *
+ * This reproduces the configuration that broke availability-datetime-picker
+ * 1.0.0 in real apps: a consumer that declares its own cascade layers and
+ * pulls in Tailwind's preflight, while importing the package stylesheet FIRST
+ * (see app/layout.tsx).
+ *
+ * Under 1.0.0 the package shipped its utilities inside `@layer bdp.utilities`.
+ * Cascade layers sort by first declaration across the document, so importing
+ * the package sheet before this file sorted `bdp.*` BELOW `base` — and the
+ * preflight rule `button { background-color: transparent }` then beat the
+ * picker's own `.bg-bdp-primary`. Selected days, the selected slot and the
+ * range band rendered invisible: white text on a transparent background.
+ *
+ * Do not "tidy" the layer statement or the import order. Both are the test.
+ *
+ * `source(none)` + an explicit `@source './'` (this file lives in app/, so
+ * that is the app directory) is not decoration: Tailwind
+ * glob-scans raw file TEXT, so with the default whole-project scan it also
+ * reads scripts/assert-cascade.mjs and generates utilities from the class
+ * names quoted in that script's own error messages. That silently made
+ * assertion 5 pass no matter what the app actually rendered. (The same
+ * text-scanning behaviour is what made the package emit a bogus `.container`
+ * family from a JSDoc comment — see the 1.0.0 post-mortem.)
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss' source(none);
+@source './';
+
+/* The optional token entry (`./tailwind.css`). Gives THIS app's own Tailwind
+   build the picker's design tokens, so `bg-bdp-primary` below is a real
+   utility here. It ships only the @theme block — no @utility definitions,
+   which would otherwise define bare class names like `.scrollbar` app-wide. */
+@import 'availability-datetime-picker/tailwind.css';
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}

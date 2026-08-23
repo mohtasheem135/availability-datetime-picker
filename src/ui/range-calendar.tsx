@@ -15,6 +15,7 @@ import { AvailabilityEngine } from '../core/engine'
 import { DayInfo, DayKey, DayStatus } from '../core/types'
 import { formatDayTimeLabel } from '../core/zoned-day'
 import { dayKeyFromCalendarDate } from '../react/use-booking-picker'
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 import { ChevronIcon } from './icons'
 
@@ -36,6 +37,8 @@ export interface CalendarPickerAdapter {
 interface RangeCalendarProps {
   adapter: CalendarPickerAdapter
   numberOfMonths: 1 | 2
+  /** Must already be identity-stable — see useStableClassNames. */
+  classNames?: PickerClassNames
 }
 
 /** One-line explanation of a day's blocks, e.g. for a native tooltip. */
@@ -61,6 +64,12 @@ export function describeDayBlocks(info: DayInfo, timeZone: string): string {
 interface DayCellContextValue {
   engine: AvailabilityEngine
   timeZone: string
+  /**
+   * The consumer's part map, delivered by context rather than by prop for the
+   * same reason the engine is: BdpDayButton is a module-scope component and
+   * must stay one.
+   */
+  classNames?: PickerClassNames
 }
 const DayCellContext = React.createContext<DayCellContextValue | null>(null)
 
@@ -82,7 +91,7 @@ function BdpDayButton(props: React.ComponentProps<typeof DayButton>) {
   if (ctx === null) {
     throw new Error('BdpDayButton must render inside a DayCellContext provider')
   }
-  const { engine, timeZone } = ctx
+  const { engine, timeZone, classNames: parts } = ctx
   const { day, modifiers: mods, className, ...buttonProps } = props
   const info = engine.dayInfo(dayKeyFromCalendarDate(day.date))
   const reasonTitle =
@@ -97,12 +106,12 @@ function BdpDayButton(props: React.ComponentProps<typeof DayButton>) {
   // on the same element resolve by stylesheet order, not class order, which
   // fragmented the range band into pills.
   const rounding = mods['rangeMiddle']
-    ? 'rounded-none'
+    ? 'adp:rounded-none'
     : mods['rangeStart'] && !mods['rangeEnd']
-      ? 'rounded-bdp-sm rounded-e-none'
+      ? 'adp:rounded-bdp-sm adp:rounded-e-none'
       : mods['rangeEnd'] && !mods['rangeStart']
-        ? 'rounded-bdp-sm rounded-s-none'
-        : 'rounded-bdp-sm'
+        ? 'adp:rounded-bdp-sm adp:rounded-s-none'
+        : 'adp:rounded-bdp-sm'
 
   return (
     <button
@@ -110,27 +119,51 @@ function BdpDayButton(props: React.ComponentProps<typeof DayButton>) {
       type='button'
       title={reasonTitle}
       aria-disabled={mods['unavailable'] || mods['pastDay'] || undefined}
+      // State is published as data-* so a consumer can style any of it from
+      // plain CSS. All of it was already computed here and thrown away.
+      data-status={info.status}
+      data-today={mods['today'] || undefined}
+      data-selected={isEndpoint || undefined}
+      data-range-start={mods['rangeStart'] || undefined}
+      data-range-end={mods['rangeEnd'] || undefined}
+      data-range-middle={mods['rangeMiddle'] || undefined}
+      data-unavailable={mods['unavailable'] || undefined}
       className={cx(
         className,
+        PART.day,
         rounding,
         // Idle days only — never competes with selection/blocked styles.
         !isEndpoint &&
           !mods['rangeMiddle'] &&
           !isMuted &&
-          'text-bdp-foreground hover:bg-bdp-accent',
-        mods['pastDay'] && 'pointer-events-none text-bdp-muted-foreground/40',
+          'adp:text-bdp-foreground adp:hover:bg-bdp-accent',
+        mods['pastDay'] &&
+          'adp:pointer-events-none adp:text-bdp-muted-foreground/40',
         !mods['pastDay'] &&
           mods['unavailable'] &&
-          'cursor-not-allowed text-bdp-muted-foreground/40',
+          'adp:cursor-not-allowed adp:text-bdp-muted-foreground/40',
         mods['blockedDay'] &&
-          'cursor-not-allowed line-through decoration-bdp-muted-foreground/60',
+          'adp:cursor-not-allowed adp:line-through adp:decoration-bdp-muted-foreground/60',
         // bg-bdp-warning, NOT a stock palette name: an unknown class (the old
         // `bg-amber`) is silently dropped by the Tailwind build and the dot
         // never renders.
         mods['partialDay'] &&
-          "after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-bdp-warning after:content-['']",
-        mods['rangeMiddle'] && 'bg-bdp-primary-pale',
-        isEndpoint && 'bg-bdp-primary font-semibold text-white',
+          "adp:after:absolute adp:after:right-1 adp:after:top-1 adp:after:size-1.5 adp:after:rounded-full adp:after:bg-bdp-warning adp:after:content-['']",
+        mods['rangeMiddle'] && 'adp:bg-bdp-primary-pale',
+        isEndpoint && 'adp:bg-bdp-primary adp:font-semibold adp:text-white',
+        // Consumer overrides last: among equal-specificity unlayered rules the
+        // stylesheet decides, not this order, but keeping them last makes the
+        // intent obvious and matters for any rule they add at (0,2,0).
+        parts?.day,
+        mods['today'] && parts?.dayToday,
+        isEndpoint && parts?.daySelected,
+        mods['rangeStart'] && parts?.dayRangeStart,
+        mods['rangeEnd'] && parts?.dayRangeEnd,
+        mods['rangeMiddle'] && parts?.dayRangeMiddle,
+        mods['blockedDay'] && parts?.dayBlocked,
+        mods['partialDay'] && parts?.dayPartial,
+        mods['pastDay'] && parts?.dayPast,
+        mods['unavailable'] && parts?.dayUnavailable,
       )}
     />
   )
@@ -148,33 +181,58 @@ const DAY_PICKER_COMPONENTS = {
 // State-dependent colors/hover/rounding live in BdpDayButton, not here — one
 // flat class list per button, no cascade conflicts.
 const DAY_PICKER_CLASS_NAMES = {
-  months: 'relative flex flex-col sm:flex-row gap-6',
-  month: 'w-full',
-  month_caption: 'relative mx-10 mb-2 flex h-9 items-center justify-center',
-  caption_label: 'text-sm font-semibold text-bdp-foreground',
-  nav: 'absolute top-0 z-10 flex w-full justify-between',
+  months:
+    'bdp-calendar adp:relative adp:flex adp:flex-col adp:sm:flex-row adp:gap-6',
+  month: 'bdp-month adp:w-full',
+  month_caption:
+    'adp:relative adp:mx-10 adp:mb-2 adp:flex adp:h-9 adp:items-center adp:justify-center',
+  caption_label: 'adp:text-sm adp:font-semibold adp:text-bdp-foreground',
+  nav: 'adp:absolute adp:top-0 adp:z-10 adp:flex adp:w-full adp:justify-between',
   button_previous:
-    'flex size-9 items-center justify-center rounded-bdp-sm text-bdp-muted-foreground hover:bg-bdp-accent hover:text-bdp-foreground',
+    'adp:flex adp:size-9 adp:items-center adp:justify-center adp:rounded-bdp-sm adp:text-bdp-muted-foreground adp:hover:bg-bdp-accent adp:hover:text-bdp-foreground',
   button_next:
-    'flex size-9 items-center justify-center rounded-bdp-sm text-bdp-muted-foreground hover:bg-bdp-accent hover:text-bdp-foreground',
-  weekday: 'size-9 p-0 text-xs font-medium text-bdp-muted-foreground',
-  day: 'group p-0 text-sm',
+    'adp:flex adp:size-9 adp:items-center adp:justify-center adp:rounded-bdp-sm adp:text-bdp-muted-foreground adp:hover:bg-bdp-accent adp:hover:text-bdp-foreground',
+  weekday:
+    'bdp-weekday adp:size-9 adp:p-0 adp:text-xs adp:font-medium adp:text-bdp-muted-foreground',
+  day: 'adp:p-0 adp:text-sm',
   day_button:
-    'relative flex size-9 items-center justify-center outline-none focus-visible:ring-[3px] focus-visible:ring-bdp-ring/50',
-  today: 'font-bold',
-  outside: 'invisible',
-  hidden: 'invisible',
+    'adp:relative adp:flex adp:size-9 adp:items-center adp:justify-center adp:outline-none adp:focus-visible:ring-[3px] adp:focus-visible:ring-bdp-ring/50',
+  today: 'adp:font-bold',
+  outside: 'adp:invisible',
+  hidden: 'adp:invisible',
 }
 
-export function RangeCalendar({ adapter, numberOfMonths }: RangeCalendarProps) {
+export function RangeCalendar({
+  adapter,
+  numberOfMonths,
+  classNames,
+}: RangeCalendarProps) {
   const { engine, startDay, endDay, dayStatus, isDayDisabled, selectDay } =
     adapter
   const timeZone = engine.config.timeZone
 
   const dayCellContext = React.useMemo<DayCellContextValue>(
-    () => ({ engine, timeZone }),
-    [engine, timeZone],
+    () => ({ engine, timeZone, classNames }),
+    [engine, timeZone, classNames],
   )
+
+  // Only the three container parts can go through RDP's own classNames; every
+  // day-level part is applied in BdpDayButton via context instead. Memoized on
+  // the (already identity-stable) part map so the object handed to DayPicker
+  // keeps its identity — see the note on DAY_PICKER_CLASS_NAMES above. When the
+  // consumer sets none of the three, the frozen module constant is passed
+  // through untouched.
+  const dayPickerClassNames = React.useMemo(() => {
+    if (!classNames?.calendar && !classNames?.month && !classNames?.weekday) {
+      return DAY_PICKER_CLASS_NAMES
+    }
+    return {
+      ...DAY_PICKER_CLASS_NAMES,
+      months: cx(DAY_PICKER_CLASS_NAMES.months, classNames.calendar),
+      month: cx(DAY_PICKER_CLASS_NAMES.month, classNames.month),
+      weekday: cx(DAY_PICKER_CLASS_NAMES.weekday, classNames.weekday),
+    }
+  }, [classNames?.calendar, classNames?.month, classNames?.weekday])
 
   const modifiers = React.useMemo(
     () => ({
@@ -212,7 +270,7 @@ export function RangeCalendar({ adapter, numberOfMonths }: RangeCalendarProps) {
         onDayClick={selectDay}
         modifiers={modifiers}
         showOutsideDays={false}
-        classNames={DAY_PICKER_CLASS_NAMES}
+        classNames={dayPickerClassNames}
         components={DAY_PICKER_COMPONENTS}
       />
     </DayCellContext.Provider>

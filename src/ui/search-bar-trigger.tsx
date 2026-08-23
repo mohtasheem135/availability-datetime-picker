@@ -10,6 +10,7 @@ import * as React from 'react'
 
 import { Instant } from '../core/types'
 import { formatTimeLabel } from '../core/zoned-day'
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 import { CalendarIcon, ClockIcon } from './icons'
 
@@ -22,6 +23,9 @@ interface SearchBarSegmentProps {
   active?: boolean
   dimmed?: boolean
   onClick: () => void
+  /** Which endpoint this segment edits — published as `data-field`. */
+  field: string
+  classNames?: PickerClassNames
 }
 
 function SearchBarSegment({
@@ -33,33 +37,59 @@ function SearchBarSegment({
   active,
   dimmed,
   onClick,
+  field,
+  classNames,
 }: SearchBarSegmentProps) {
   return (
     <button
       type='button'
       onClick={onClick}
+      data-field={field}
+      data-active={active || undefined}
       className={cx(
-        'min-w-0 flex-1 rounded-bdp-md px-4 py-2.5 text-left transition-colors',
-        'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-bdp-ring/50',
-        active ? 'bg-bdp-primary-pale' : 'hover:bg-bdp-accent',
-        dimmed && 'opacity-60',
+        PART.trigger,
+        'adp:min-w-0 adp:flex-1 adp:rounded-bdp-md adp:px-4 adp:py-2.5 adp:text-left adp:transition-colors',
+        'adp:focus-visible:outline-none adp:focus-visible:ring-[3px] adp:focus-visible:ring-bdp-ring/50',
+        active ? 'adp:bg-bdp-primary-pale' : 'adp:hover:bg-bdp-accent',
+        dimmed && 'adp:opacity-60',
+        classNames?.trigger,
       )}
     >
-      <span className='mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.8px] text-bdp-muted-foreground'>
+      <span
+        className={cx(
+          PART.triggerLabel,
+          'adp:mb-0.5 adp:flex adp:items-center adp:gap-1.5 adp:text-[10px] adp:font-bold adp:uppercase adp:tracking-[0.8px] adp:text-bdp-muted-foreground',
+          classNames?.triggerLabel,
+        )}
+      >
         {icon}
         {label}
       </span>
       {dateText ? (
-        <span className='flex items-baseline gap-2 text-sm text-bdp-foreground'>
-          <span className='truncate font-medium'>{dateText}</span>
+        <span
+          className={cx(
+            PART.triggerValue,
+            'adp:flex adp:items-baseline adp:gap-2 adp:text-sm adp:text-bdp-foreground',
+            classNames?.triggerValue,
+          )}
+        >
+          <span className='adp:truncate adp:font-medium'>{dateText}</span>
           {timeText && (
-            <span className='shrink-0 font-mono text-xs text-bdp-muted-foreground'>
+            <span className='adp:shrink-0 adp:font-mono adp:text-xs adp:text-bdp-muted-foreground'>
               {timeText}
             </span>
           )}
         </span>
       ) : (
-        <span className='text-sm text-bdp-muted-foreground'>{placeholder}</span>
+        <span
+          className={cx(
+            PART.triggerValue,
+            'adp:text-sm adp:text-bdp-muted-foreground',
+            classNames?.triggerValue,
+          )}
+        >
+          {placeholder}
+        </span>
       )}
     </button>
   )
@@ -73,6 +103,7 @@ interface SearchBarTriggerProps {
   onOpenField: (field: 'pickup' | 'return') => void
   labels?: { pickup?: string; return?: string }
   className?: string
+  classNames?: PickerClassNames
 }
 
 const dateFormatters = new Map<string, Intl.DateTimeFormat>()
@@ -98,9 +129,15 @@ export function SearchBarTrigger({
   onOpenField,
   labels,
   className,
+  classNames,
 }: SearchBarTriggerProps) {
   return (
-    <div className={cx('flex min-w-0 flex-1 items-stretch', className)}>
+    <div
+      className={cx(
+        'adp:flex adp:min-w-0 adp:flex-1 adp:items-stretch',
+        className,
+      )}
+    >
       <SearchBarSegment
         label={labels?.pickup ?? 'Pickup'}
         icon={<CalendarIcon size={11} />}
@@ -109,8 +146,10 @@ export function SearchBarTrigger({
         placeholder='Add date'
         active={activeField === 'pickup'}
         onClick={() => onOpenField('pickup')}
+        field='pickup'
+        classNames={classNames}
       />
-      <div className='my-2 w-px shrink-0 bg-bdp-border-muted' />
+      <div className='adp:my-2 adp:w-px adp:shrink-0 adp:bg-bdp-border-muted' />
       <SearchBarSegment
         label={labels?.return ?? 'Return'}
         icon={<ClockIcon size={11} />}
@@ -120,6 +159,8 @@ export function SearchBarTrigger({
         active={activeField === 'return'}
         dimmed={pickup === null}
         onClick={() => onOpenField('return')}
+        field='return'
+        classNames={classNames}
       />
     </div>
   )

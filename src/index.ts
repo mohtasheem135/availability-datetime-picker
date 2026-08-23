@@ -85,6 +85,9 @@ export type {
   UseSingleDateSelectReturn,
 } from './react/use-date-select'
 
+// Styling API — see docs/styling-api.md
+export type { PickerClassNames } from './ui/class-names'
+
 // Styled components — one per selection mode (docs/usage.md has the decision table)
 export { DateTimeRangePicker } from './ui/date-time-range-picker'
 export type {

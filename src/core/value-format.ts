@@ -25,8 +25,7 @@ export type FormattedInstant<F extends InstantValueFormat> = F extends 'iso'
 
 /** The TS type a date-only value has in a given format. */
 export type FormattedDay<F extends DayValueFormat> = F extends
-  | 'epoch-ms'
-  | 'epoch-seconds'
+  'epoch-ms' | 'epoch-seconds'
   ? number
   : string
 

@@ -8,7 +8,7 @@ Practical how-to for `availability-datetime-picker`. The
 
 | You need                                                               | Component                                     | Value type                                |
 | ---------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- |
-| Trip range with pickup/return times (30-min slots, availability-aware) | `DateTimeRangePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
+| Trip range with pickup/return times (30-min slots, availability-aware) | `DateTimeRangePicker`                         | `BookingValue { pickup, ret }` — epoch ms |
 | One date + one time, 30-min slots                                      | `SingleDateTimePicker` (precision `'slots'`)  | `Instant \| null` — epoch ms              |
 | One date + exact-minute time (e.g. actual return time)                 | `SingleDateTimePicker` (precision `'minute'`) | `Instant \| null` — epoch ms              |
 | One date, no time (e.g. a service date)                                | `SingleDatePicker`                            | `DayKey \| null` — `'yyyy-MM-dd'`         |
@@ -124,7 +124,7 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
   components). Date+time components: `'epoch-ms'` (default),
   `'epoch-seconds'`, `'iso'` (also applies to `rangeAnchor`). Date-only
   components: `'day-key'` (default, `'yyyy-MM-dd'`), `'epoch-ms'`,
-  `'epoch-seconds'`, `'iso'` — instant formats encode the day's *start* in
+  `'epoch-seconds'`, `'iso'` — instant formats encode the day's _start_ in
   `timeZone`. Engine math stays epoch-ms internally; the codecs
   (`encodeInstant`/`decodeInstant`/`encodeDay`/`decodeDay`) are exported
   for your own adapters too.
@@ -193,6 +193,11 @@ will not reach it.
 | `--bdp-border-width-hairline` | `1px`                       | hairline borders                |
 | `--bdp-border-width-medium`   | `1.5px`                     | field borders                   |
 
+Tokens are the first of three styling handles. For per-part control — the
+`bdp-*` hook classes, the `data-*` state attributes, and the `classNames` part
+map — see [styling-api.md](./styling-api.md). It also explains why a Tailwind
+class passed via `classNames` needs the `!` modifier.
+
 ## 6. Recipes
 
 ### URL as a projection of state
@@ -239,6 +244,13 @@ callbacks — with no DOM.
   feeding `onChange` back into `value`?).
 - **"Popover unstyled / grey buttons"** — you forgot
   `import 'availability-datetime-picker/styles.css'`.
+- **"Selected days / slots are invisible under Tailwind"** — fixed in 1.0.1.
+  Earlier versions shipped their utilities inside a cascade layer, so a consumer
+  who imported the package stylesheet before their own Tailwind had the layer
+  sorted below their preflight, which blanked the selection. Upgrade; import
+  order no longer matters. If you added a workaround (pinning the import order,
+  or listing `bdp` in your own `@layer` statement) you can remove it — a `bdp`
+  entry is now a harmless no-op.
 - **"Theme override ignored"** — set `--bdp-*` on `:root`, not a wrapper
   (portals).
 - **`onIssues` firing** — malformed block input; the engine kept the valid

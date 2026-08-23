@@ -7,6 +7,7 @@
  */
 import { BookingWindow } from '../core/types'
 import { formatDayTimeLabel } from '../core/zoned-day'
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 import { CalendarIcon } from './icons'
 
@@ -16,6 +17,7 @@ interface SuggestionBannerProps {
   onApply: () => void
   message?: string
   className?: string
+  classNames?: PickerClassNames
 }
 
 export function SuggestionBanner({
@@ -24,6 +26,7 @@ export function SuggestionBanner({
   onApply,
   message = "These dates aren't available.",
   className,
+  classNames,
 }: SuggestionBannerProps) {
   return (
     <div
@@ -31,15 +34,20 @@ export function SuggestionBanner({
       className={cx(
         // 'bdp' scopes the package element reset — this banner is exported
         // standalone and can render outside a PickerShell root.
-        'bdp flex flex-col gap-2 rounded-bdp-sm bg-bdp-primary-pale px-3 py-2.5 text-xs',
+        'bdp adp:flex adp:flex-col adp:gap-2 adp:rounded-bdp-sm adp:bg-bdp-primary-pale adp:px-3 adp:py-2.5 adp:text-xs',
+        PART.banner,
         className,
+        classNames?.banner,
       )}
     >
-      <div className='flex items-start gap-2'>
-        <CalendarIcon size={14} className='mt-0.5 shrink-0 text-bdp-primary' />
-        <span className='text-bdp-foreground'>
+      <div className='adp:flex adp:items-start adp:gap-2'>
+        <CalendarIcon
+          size={14}
+          className='adp:mt-0.5 adp:shrink-0 adp:text-bdp-primary'
+        />
+        <span className='adp:text-bdp-foreground'>
           {message} Next available:{' '}
-          <span className='font-semibold'>
+          <span className='adp:font-semibold'>
             {formatDayTimeLabel(suggestion.pickup, timeZone)} →{' '}
             {formatDayTimeLabel(suggestion.ret, timeZone)}
           </span>
@@ -48,7 +56,7 @@ export function SuggestionBanner({
       <button
         type='button'
         onClick={onApply}
-        className='self-start rounded-bdp-xs px-1 text-xs font-semibold text-bdp-primary hover:underline'
+        className='adp:self-start adp:rounded-bdp-xs adp:px-1 adp:text-xs adp:font-semibold adp:text-bdp-primary adp:hover:underline'
       >
         Use these dates
       </button>

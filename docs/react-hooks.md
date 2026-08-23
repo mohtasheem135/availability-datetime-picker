@@ -12,7 +12,7 @@ The package's central promise: **an invalid selection can never come into
 existence through a hook, and a valid one is never cleared as a side
 effect.** Concretely:
 
-- Days that cannot serve the active field are disabled *before* the user can
+- Days that cannot serve the active field are disabled _before_ the user can
   click them.
 - A click on a disabled/blocked day is a **no-op** that reports the reason
   via `onBlockedAttempt(dayInfo)` — the UI shows a callout; state is
@@ -36,13 +36,13 @@ All four hooks follow the same patterns:
   The memo is on **reference equality** — consumers must keep `blocks` and
   `config` referentially stable (the styled entries memoize the config they
   build, but the `config`/`blocks` props they receive must themselves be
-  stable). An unstable reference is *correct* but rebuilds the engine and
+  stable). An unstable reference is _correct_ but rebuilds the engine and
   discards its `dayInfoCache` every render.
 - **Controlled or uncontrolled value**: `value` prop wins when provided
   (`controlledValue ?? internal` — for nullable value types the check is
   `!== undefined`, so `value={null}` is a valid controlled empty state);
   `defaultValue` seeds the internal state otherwise. `commit()` always sets
-  internal state *and* calls `onChange` — harmless echo when controlled.
+  internal state _and_ calls `onChange` — harmless echo when controlled.
 - **Fresh verdict on every commit**: `onChange(value, meta)` carries
   `verdict` (and `complete` where the value is a pair) computed by the
   engine at commit time; the render-time `verdict` is a `useMemo` over the
@@ -53,7 +53,7 @@ All four hooks follow the same patterns:
 - **Day identity from the calendar cell**: `dayKeyFromCalendarDate(date)`
   reads the `Date`'s own calendar getters. react-day-picker (run with its
   `timeZone` prop) hands cells `TZDate` instances whose getters return the
-  displayed calendar day — so this is *not* zone math, it is "read the label
+  displayed calendar day — so this is _not_ zone math, it is "read the label
   off the cell". Never replace it with an `Intl`-based conversion of the
   underlying instant.
 
@@ -66,15 +66,15 @@ complete value is invalid).
 
 Transition rules (in [use-booking-picker.ts](../src/react/use-booking-picker.ts)):
 
-| Event                                   | Rule                                                                                                                              |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `selectDay` while editing pickup        | pickup = first enabled pickup slot of the day; if the existing return no longer validates, re-clamp it to `minValidReturn(pickup)` (case 8); switch `editing` to `'return'`. |
-| `selectDay` while editing return        | if the clicked day is **before** the current pickup day → treat as a pickup restart from there; else return = first enabled return slot of the day. |
-| `selectDay` on a day with no enabled slot | no-op + `onBlockedAttempt(dayInfo)`.                                                                                              |
-| `setPickupTime(instant)`                | set pickup; re-clamp return if pushed invalid (cases 8/17).                                                                        |
-| `setReturnTime(instant)`                | set return only.                                                                                                                   |
-| `applySuggestion()`                     | adopt the suggested window, switch editing to return.                                                                              |
-| `clear()`                               | both endpoints null, editing back to pickup.                                                                                       |
+| Event                                     | Rule                                                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectDay` while editing pickup          | pickup = first enabled pickup slot of the day; if the existing return no longer validates, re-clamp it to `minValidReturn(pickup)` (case 8); switch `editing` to `'return'`. |
+| `selectDay` while editing return          | if the clicked day is **before** the current pickup day → treat as a pickup restart from there; else return = first enabled return slot of the day.                          |
+| `selectDay` on a day with no enabled slot | no-op + `onBlockedAttempt(dayInfo)`.                                                                                                                                         |
+| `setPickupTime(instant)`                  | set pickup; re-clamp return if pushed invalid (cases 8/17).                                                                                                                  |
+| `setReturnTime(instant)`                  | set return only.                                                                                                                                                             |
+| `applySuggestion()`                       | adopt the suggested window, switch editing to return.                                                                                                                        |
+| `clear()`                                 | both endpoints null, editing back to pickup.                                                                                                                                 |
 
 Calendar bindings: `isDayDisabled` gates by `isReturnDayDisabled(day, pickup)`
 when editing the return (clamp view), else `isPickupDayDisabled`.
@@ -88,10 +88,10 @@ only**; afterwards it changes via `setEditing` / the transition rules.
 The `rangeAnchor` option switches the model
 ([use-single-picker.ts](../src/react/use-single-picker.ts)):
 
-| Model                         | Gating                                    | Verdict                              | Use case                                        |
-| ----------------------------- | ----------------------------------------- | ------------------------------------ | ------------------------------------------------ |
-| **With `rangeAnchor`**        | `returnSlots(day, anchor)` / `isReturnDayDisabled` | `validateRange(anchor, value)` — full trip validity | edit-trip: trip start fixed, picking a new END   |
-| **Without (standalone)**      | `pickupSlots(day)` / `isPickupDayDisabled`         | `validateInstant(value)` — window + blocks only     | e.g. "actual return time" entry                  |
+| Model                    | Gating                                             | Verdict                                             | Use case                                       |
+| ------------------------ | -------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------- |
+| **With `rangeAnchor`**   | `returnSlots(day, anchor)` / `isReturnDayDisabled` | `validateRange(anchor, value)` — full trip validity | edit-trip: trip start fixed, picking a new END |
+| **Without (standalone)** | `pickupSlots(day)` / `isPickupDayDisabled`         | `validateInstant(value)` — window + blocks only     | e.g. "actual return time" entry                |
 
 `precision: 'slots' | 'minute'`:
 

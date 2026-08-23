@@ -44,8 +44,12 @@ describe('encodeInstant / decodeInstant', () => {
 
 describe('encodeDay / decodeDay', () => {
   it('day-key is the identity', () => {
-    expect(encodeDay('2026-07-17', 'day-key', 'Asia/Kolkata')).toBe('2026-07-17')
-    expect(decodeDay('2026-07-17', 'day-key', 'Asia/Kolkata')).toBe('2026-07-17')
+    expect(encodeDay('2026-07-17', 'day-key', 'Asia/Kolkata')).toBe(
+      '2026-07-17',
+    )
+    expect(decodeDay('2026-07-17', 'day-key', 'Asia/Kolkata')).toBe(
+      '2026-07-17',
+    )
   })
 
   it('instant formats encode the day START in the given zone', () => {
@@ -62,7 +66,12 @@ describe('encodeDay / decodeDay', () => {
   })
 
   it('round-trips through every instant format, zone-sensitively', () => {
-    for (const zone of ['UTC', 'Asia/Kolkata', 'Pacific/Kiritimati', 'America/New_York']) {
+    for (const zone of [
+      'UTC',
+      'Asia/Kolkata',
+      'Pacific/Kiritimati',
+      'America/New_York',
+    ]) {
       for (const format of ['epoch-ms', 'epoch-seconds', 'iso'] as const) {
         const encoded = encodeDay('2026-07-17', format, zone)
         expect(decodeDay(encoded, format, zone)).toBe('2026-07-17')
@@ -74,6 +83,8 @@ describe('encodeDay / decodeDay', () => {
     // 20:00Z on Jul 16 is already Jul 17 in Kiritimati (UTC+14).
     const eveningUtc = Date.UTC(2026, 6, 16, 20, 0)
     expect(decodeDay(eveningUtc, 'epoch-ms', 'UTC')).toBe('2026-07-16')
-    expect(decodeDay(eveningUtc, 'epoch-ms', 'Pacific/Kiritimati')).toBe('2026-07-17')
+    expect(decodeDay(eveningUtc, 'epoch-ms', 'Pacific/Kiritimati')).toBe(
+      '2026-07-17',
+    )
   })
 })

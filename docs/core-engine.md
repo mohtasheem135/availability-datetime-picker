@@ -8,29 +8,29 @@ picker produced.
 
 ## Vocabulary ([types.ts](../src/core/types.ts))
 
-| Type                 | Meaning                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Instant`            | `number` — epoch milliseconds, UTC. The unit of *all* interval math.                                          |
-| `DayKey`             | `string` — `'yyyy-MM-dd'` calendar day in the display zone. Compared lexicographically (safe for ISO dates).  |
-| `RawBlockInput`      | Untrusted block from the consumer: `{ id, startMs, endMs, kind, label? }`.                                     |
-| `AvailabilityBlock`  | A validated block, half-open `[start, end)`.                                                                  |
-| `MergedInterval`     | Disjoint union of overlapping/touching blocks; keeps every source block for reason attribution.                |
-| `SelectionWindow`    | `{ min?, max? }` inclusive instants; each provided side **replaces** the corresponding now-derived bound.      |
-| `EngineConfig`       | `timeZone` (required) + optional `now`, trip rules, `window`.                                                  |
-| `DayInfo`            | `{ day, status, blocks, freeWindows }` — the classified day.                                                   |
-| `Slot`               | `{ instant, label, disabled, reason? }` — one selectable tick.                                                 |
-| `Verdict`            | `{ ok: true } \| { ok: false, violations: Violation[] }`.                                                      |
-| `BookingWindow`      | `{ pickup, ret }` instants — a complete candidate range.                                                        |
+| Type                | Meaning                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Instant`           | `number` — epoch milliseconds, UTC. The unit of _all_ interval math.                                         |
+| `DayKey`            | `string` — `'yyyy-MM-dd'` calendar day in the display zone. Compared lexicographically (safe for ISO dates). |
+| `RawBlockInput`     | Untrusted block from the consumer: `{ id, startMs, endMs, kind, label? }`.                                   |
+| `AvailabilityBlock` | A validated block, half-open `[start, end)`.                                                                 |
+| `MergedInterval`    | Disjoint union of overlapping/touching blocks; keeps every source block for reason attribution.              |
+| `SelectionWindow`   | `{ min?, max? }` inclusive instants; each provided side **replaces** the corresponding now-derived bound.    |
+| `EngineConfig`      | `timeZone` (required) + optional `now`, trip rules, `window`.                                                |
+| `DayInfo`           | `{ day, status, blocks, freeWindows }` — the classified day.                                                 |
+| `Slot`              | `{ instant, label, disabled, reason? }` — one selectable tick.                                               |
+| `Verdict`           | `{ ok: true } \| { ok: false, violations: Violation[] }`.                                                    |
+| `BookingWindow`     | `{ pickup, ret }` instants — a complete candidate range.                                                     |
 
 ### Engine defaults (`ENGINE_DEFAULTS`)
 
-| Field                 | Default | Effect                                                                                             |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| Field                 | Default | Effect                                                                                                                                                                                  |
+| --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `minRentalMinutes`    | 420     | Shortest trip (7 h). Rejects short ranges (`TOO_SHORT`), disables short return slots (`min-duration`), and disables pickup slots from which no minimum trip fits before the next block. |
-| `slotIntervalMinutes` | 30      | Wall-clock tick size (`:00`/`:30`). Also the suggestion search grid.                                 |
-| `leadTimeMinutes`     | 60      | Earliest pickup = `now + 60 min` (`lead-time` slots, `LEAD_TIME` violations).                        |
-| `turnaroundMinutes`   | 0       | Gap required between a trip and any block, on both sides. 0 = exact touch allowed (half-open).      |
-| `maxAdvanceDays`      | 365     | Booking horizon from `now` (`BEYOND_MAX_ADVANCE`).                                                   |
+| `slotIntervalMinutes` | 30      | Wall-clock tick size (`:00`/`:30`). Also the suggestion search grid.                                                                                                                    |
+| `leadTimeMinutes`     | 60      | Earliest pickup = `now + 60 min` (`lead-time` slots, `LEAD_TIME` violations).                                                                                                           |
+| `turnaroundMinutes`   | 0       | Gap required between a trip and any block, on both sides. 0 = exact touch allowed (half-open).                                                                                          |
+| `maxAdvanceDays`      | 365     | Booking horizon from `now` (`BEYOND_MAX_ADVANCE`).                                                                                                                                      |
 
 These are **client-side product constants** — a consumer with per-resource
 settings should feed them into `EngineConfig` per instance
@@ -49,18 +49,18 @@ settings should feed them into `EngineConfig` per instance
 
 **Contract (stated in the file header): blocks are half-open `[start, end)`
 — `end` is the exact instant availability resumes.** If a backend means
-"blocked through the whole end day", the *consumer's* mapping layer must
+"blocked through the whole end day", the _consumer's_ mapping layer must
 extend `end` to that zone's end-of-day; the engine never changes semantics.
 
 `parseRawBlocks(raw)` validates untrusted input and **never silently
 drops** anything (behavioural case 16):
 
-| Input anomaly                          | Handling                                                            | Issue `problem` |
-| -------------------------------------- | ------------------------------------------------------------------- | ---------------- |
-| `null` entry / non-number start or end | skipped                                                             | `missing-field`  |
-| `NaN` / `±Infinity`                    | skipped                                                             | `non-finite`     |
-| `end < start` (inverted)               | **swapped and kept** — over-blocking is safer than offering a booked resource | `inverted` |
-| `end === start` (zero-length)          | skipped (no instant is blocked) but still flagged                   | `inverted`       |
+| Input anomaly                          | Handling                                                                      | Issue `problem` |
+| -------------------------------------- | ----------------------------------------------------------------------------- | --------------- |
+| `null` entry / non-number start or end | skipped                                                                       | `missing-field` |
+| `NaN` / `±Infinity`                    | skipped                                                                       | `non-finite`    |
+| `end < start` (inverted)               | **swapped and kept** — over-blocking is safer than offering a booked resource | `inverted`      |
+| `end === start` (zero-length)          | skipped (no instant is blocked) but still flagged                             | `inverted`      |
 
 Output blocks are sorted by `start`, then `end`. Issues surface on
 `engine.issues` and are reported by the UI layer via the `onIssues` prop —
@@ -121,7 +121,7 @@ windowMax = config.window?.max ?? now + maxAdvanceDays
 ```
 
 Each explicit side **replaces** its now-derived bound. The
-`hasExplicitMin/Max` flags decide *vocabulary*, not behaviour: explicit
+`hasExplicitMin/Max` flags decide _vocabulary_, not behaviour: explicit
 bounds report `outside-window` / `OUTSIDE_WINDOW`, while the now-derived
 defaults keep the finer-grained `past` / `lead-time` / `BEYOND_MAX_ADVANCE`
 reasons. This is how non-booking modes express "past allowed" (`min` far in
@@ -133,7 +133,7 @@ the past) or "future disabled" (`max = endOfDay(today)`).
 Trip-fit tests (`isPickupFree`, `maxCheckout`, overlap checks in
 `validateRange`/`validateInstant`) use padded intervals; **day
 classification (`dayInfo`) uses unpadded geometry** — the calendar shows
-where blocks *are*, the machinery decides what *fits*.
+where blocks _are_, the machinery decides what _fits_.
 
 ### `dayInfo(day)` — day classification
 
@@ -141,13 +141,13 @@ Computes the day's `[start, end)` instant window, finds the merged intervals
 touching it, sweeps out `freeWindows` (unblocked sub-intervals), then
 classifies:
 
-| Status          | Condition                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Status          | Condition                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `past`          | `day < windowMinDay` — entirely before the selectable window (now-anchored unless an explicit `window.min` moved it) |
-| `available`     | no block touches the day                                                                                            |
-| `partial`       | blocked, but at least one free sub-window remains (amber-dot day)                                                  |
+| `available`     | no block touches the day                                                                                             |
+| `partial`       | blocked, but at least one free sub-window remains (amber-dot day)                                                    |
 | `checkout-only` | fully blocked, but a block starts exactly at midnight — that first instant is still a valid trip **end** (half-open) |
-| `blocked`       | fully blocked otherwise                                                                                             |
+| `blocked`       | fully blocked otherwise                                                                                              |
 
 ### Slot enumeration
 
@@ -173,7 +173,7 @@ rule (case 2). `minValidReturn(pickup)` grid-rounds
 
 Day-level gates are built on slots:
 `isPickupDayDisabled(day)` = outside window-day bounds, or
-`blocked`/`checkout-only`, or *every* pickup slot disabled.
+`blocked`/`checkout-only`, or _every_ pickup slot disabled.
 `isReturnDayDisabled(day, pickup)` = before the pickup day, or every return
 slot disabled. `isDaySelectable(day)` (date-only modes) = inside window-day
 bounds and status `available`/`partial`.
@@ -187,7 +187,7 @@ offending block (case 20) with turnaround padding applied. Messages are
 human-ready, formatted in the display zone.
 
 `validateInstant(instant)` is the standalone-instant model (single modes
-without a `rangeAnchor`): window bounds + *strictly inside* a block —
+without a `rangeAnchor`): window bounds + _strictly inside_ a block —
 boundary instants are free on **both** sides (half-open semantics, case 21).
 
 ### Defaults and suggestions
