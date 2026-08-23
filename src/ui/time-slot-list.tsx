@@ -21,6 +21,7 @@ export const SLOT_REASON_LABELS: Record<SlotDisabledReason, string> = {
   'lead-time': 'Too soon',
   blocked: 'Unavailable',
   'min-duration': 'Trip too short',
+  'max-duration': 'Trip too long',
   'beyond-clamp': 'Conflicts with the next booking',
   'outside-window': 'Outside the allowed period',
 }
@@ -89,6 +90,13 @@ interface TimeSlotListProps {
   onSelect: (instant: Instant) => void
   /** The day these slots belong to — the list auto-scrolls when it changes. */
   dayKey: DayKey | null
+  /**
+   * The list owns its container's full height (it is the only scroller in a
+   * mobile sheet) rather than capping itself. Set by the shell, never by a
+   * consumer — a capped list nested inside another scroller is the exact
+   * arrangement that let a downward swipe dismiss the sheet.
+   */
+  fill?: boolean
   /** Show the ⓘ hint next to disabled slots. Default true. */
   showHints?: boolean
   /** Override the hint text per reason; unset reasons keep the default. */
@@ -102,6 +110,7 @@ export function TimeSlotList({
   selected,
   onSelect,
   dayKey,
+  fill = false,
   showHints = true,
   hintLabels,
   className,
@@ -149,7 +158,11 @@ export function TimeSlotList({
       aria-label='Time'
       className={cx(
         PART.slotList,
-        'adp:scrollbar adp:flex adp:max-h-72 adp:flex-col adp:gap-1 adp:overflow-y-auto adp:pr-1',
+        'adp:scrollbar adp:flex adp:flex-col adp:gap-1 adp:overflow-y-auto adp:pr-1',
+        // Stops a scroll that runs off the end of this list from chaining to
+        // whatever is behind the sheet.
+        'adp:overscroll-contain',
+        fill ? 'adp:min-h-0 adp:flex-1' : 'adp:max-h-72',
         className,
         classNames?.slotList,
       )}
@@ -175,7 +188,7 @@ export function TimeSlotList({
               onClick={() => onSelect(slot.instant)}
               className={cx(
                 PART.slot,
-                'adp:flex-1 adp:rounded-bdp-sm adp:px-3 adp:py-2 adp:text-left adp:text-sm',
+                'adp:flex adp:min-h-bdp-control adp:flex-1 adp:items-center adp:rounded-bdp-sm adp:px-3 adp:py-2 adp:text-left adp:text-sm',
                 isSelected
                   ? 'adp:bg-bdp-primary adp:font-semibold adp:text-white'
                   : slot.disabled

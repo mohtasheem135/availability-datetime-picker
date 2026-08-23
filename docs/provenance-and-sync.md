@@ -23,14 +23,17 @@ imports app modules** (icons and `cx` are vendored for exactly this reason),
 and its hooks live in-package as a documented exception to the app's
 "all hooks in `hooks/`" convention.
 
-## Source-of-truth status (as of 2026-07)
+## Source-of-truth status (as of 2026-08)
 
-**Until this package is published, the app folder remains the source of
-truth.** This repo is a publish-ready snapshot (build, stylesheet, examples,
-CI all green; extraction prepared 2026-07-12, launch paused). Changes landed
-in the app folder must be re-synced here before publishing. Remaining launch
-steps: npm publish → GitHub repo push → app migration (import swap + delete
-the app folder).
+**This repo is now the source of truth.** The app folder
+`components/booking-datetime-picker/` no longer exists in ht-consumer-web, and
+every release since 1.0.0 has been developed here. The sync contract below is
+history, kept because it explains the "case NN" comments and the occasional
+"vehicle" wording — not an instruction to go and edit two trees.
+
+Earlier this said the app folder remained authoritative until publish. That
+stopped being true once 1.1.0–1.3.0 landed repo-first; leaving it in place
+only sent readers looking for a directory that is not there.
 
 ## What differs between the two trees (mechanical only)
 

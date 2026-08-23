@@ -70,23 +70,23 @@ server-side validation of what a client picker produced.
 
 ### `src/ui/` — styled components
 
-| File                                                                   | Role                                                                                                                              |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| [booking-date-time-picker.tsx](../src/ui/booking-date-time-picker.tsx) | **Entry component** — trip range + times. Composes everything below.                                                              |
-| [single-date-time-picker.tsx](../src/ui/single-date-time-picker.tsx)   | **Entry component** — one date + time (slot column or minute selects).                                                            |
-| [single-date-picker.tsx](../src/ui/single-date-picker.tsx)             | **Entry component** — one date, no time (`DayKey` value).                                                                         |
-| [date-only-range-picker.tsx](../src/ui/date-only-range-picker.tsx)     | **Entry component** — date range, no time (`DayRangeValue`).                                                                      |
-| [picker-shell.tsx](../src/ui/picker-shell.tsx)                         | Responsive container: Radix Popover (desktop) / vaul bottom-sheet (mobile). Owns the outside-click re-target guard.               |
-| [range-calendar.tsx](../src/ui/range-calendar.tsx)                     | react-day-picker wrapper + `CalendarPickerAdapter` interface. All day-cell styling lives in its `DayButton` override.             |
-| [time-slot-list.tsx](../src/ui/time-slot-list.tsx)                     | Scrollable slot column; disabled slots stay visible with a reason hint (tooltip on hover devices, popover on touch).              |
-| [minute-time-field.tsx](../src/ui/minute-time-field.tsx)               | Exact-minute entry: native hour/minute `<select>`s + AM/PM segmented buttons.                                                     |
-| [trigger-field.tsx](../src/ui/trigger-field.tsx)                       | Bordered label+value button (the default trigger row).                                                                            |
-| [search-bar-trigger.tsx](../src/ui/search-bar-trigger.tsx)             | Alternate trigger: two inline segments for a white search pill (`trigger='search-bar'`).                                          |
-| [day-reason-hint.tsx](../src/ui/day-reason-hint.tsx)                   | Dismissible callout explaining why a tapped day is unavailable.                                                                   |
-| [suggestion-banner.tsx](../src/ui/suggestion-banner.tsx)               | "Next available window" banner with an apply button. Exported standalone (usable outside the shell).                              |
-| [icons.tsx](../src/ui/icons.tsx)                                       | Vendored inline SVG icons (calendar, clock, info, close, chevron) — no icon library dependency.                                   |
-| [cx.ts](../src/ui/cx.ts)                                               | Tiny class-name joiner (no clsx dependency).                                                                                      |
-| [class-names.ts](../src/ui/class-names.ts)                             | The styling API: `PickerClassNames`, the `PART` hook-class map, and `useStableClassNames` (identity freeze for react-day-picker). |
+| File                                                                 | Role                                                                                                                                                                                    |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [date-time-range-picker.tsx](../src/ui/date-time-range-picker.tsx)   | **Entry component** — trip range + times. Composes everything below.                                                                                                                    |
+| [single-date-time-picker.tsx](../src/ui/single-date-time-picker.tsx) | **Entry component** — one date + time (slot column or minute selects).                                                                                                                  |
+| [single-date-picker.tsx](../src/ui/single-date-picker.tsx)           | **Entry component** — one date, no time (`DayKey` value).                                                                                                                               |
+| [date-only-range-picker.tsx](../src/ui/date-only-range-picker.tsx)   | **Entry component** — date range, no time (`DayRangeValue`).                                                                                                                            |
+| [picker-shell.tsx](../src/ui/picker-shell.tsx)                       | Responsive container: Radix Popover (desktop) / a sequence of vaul bottom-sheets (mobile: date, then time). Owns the outside-click re-target guard and the one-scroller-per-sheet rule. |
+| [range-calendar.tsx](../src/ui/range-calendar.tsx)                   | react-day-picker wrapper + `CalendarPickerAdapter` interface. All day-cell styling lives in its `DayButton` override.                                                                   |
+| [time-slot-list.tsx](../src/ui/time-slot-list.tsx)                   | Scrollable slot column; disabled slots stay visible with a reason hint (tooltip on hover devices, popover on touch).                                                                    |
+| [minute-time-field.tsx](../src/ui/minute-time-field.tsx)             | Exact-minute entry: native hour/minute `<select>`s + AM/PM segmented buttons.                                                                                                           |
+| [trigger-field.tsx](../src/ui/trigger-field.tsx)                     | Bordered label+value button (the default trigger row).                                                                                                                                  |
+| [search-bar-trigger.tsx](../src/ui/search-bar-trigger.tsx)           | Alternate trigger: two inline segments for a white search pill (`trigger='search-bar'`).                                                                                                |
+| [day-reason-hint.tsx](../src/ui/day-reason-hint.tsx)                 | Dismissible callout explaining why a tapped day is unavailable.                                                                                                                         |
+| [suggestion-banner.tsx](../src/ui/suggestion-banner.tsx)             | "Next available window" banner with an apply button. Exported standalone (usable outside the shell).                                                                                    |
+| [icons.tsx](../src/ui/icons.tsx)                                     | Vendored inline SVG icons (calendar, clock, info, close, chevron) — no icon library dependency.                                                                                         |
+| [cx.ts](../src/ui/cx.ts)                                             | Tiny class-name joiner (no clsx dependency).                                                                                                                                            |
+| [class-names.ts](../src/ui/class-names.ts)                           | The styling API: `PickerClassNames`, the `PART` hook-class map, and `useStableClassNames` (identity freeze for react-day-picker).                                                       |
 
 ### `src/styles/` — stylesheet build entry
 

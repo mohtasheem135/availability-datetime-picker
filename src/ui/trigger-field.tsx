@@ -96,21 +96,26 @@ export const TriggerField = React.forwardRef<
         {label}
       </span>
       {instant !== null ? (
+        /* `min-w-0` + `truncate` on the date, `shrink-0` on the zone. Without
+           them a narrow field shrinks the date to its min-content width and
+           "Wed, Aug 26, 12:00 AM" stacks four words deep beside the zone
+           abbreviation — a 98px-tall trigger on a 390px phone. One clipped
+           line is the better failure. */
         <span
           className={cx(
             PART.triggerValue,
-            'adp:flex adp:items-baseline adp:gap-1.5 adp:text-sm adp:text-bdp-foreground',
+            'adp:flex adp:w-full adp:min-w-0 adp:items-baseline adp:gap-1.5 adp:text-sm adp:text-bdp-foreground',
             classNames?.triggerValue,
           )}
         >
-          <span className='adp:font-medium'>
+          <span className='adp:min-w-0 adp:truncate adp:font-medium'>
             {displayMode === 'date'
               ? formatDayLabel(instant, timeZone)
               : formatDayTimeLabel(instant, timeZone)}
           </span>
           {showZone && (
             <span
-              className='adp:text-[10px] adp:text-bdp-muted-foreground'
+              className='adp:shrink-0 adp:text-[10px] adp:text-bdp-muted-foreground'
               title={`Times are shown in the resource's local time zone (${timeZone})`}
             >
               {formatZoneAbbreviation(instant, timeZone)}

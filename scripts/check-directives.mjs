@@ -10,7 +10,12 @@ import { join } from 'node:path'
 const DIST = new URL('../dist', import.meta.url).pathname
 
 // Modules that are intentionally server-safe (no hooks, no browser APIs).
-const SERVER_SAFE = new Set(['ui/icons.js', 'ui/cx.js'])
+const SERVER_SAFE = new Set([
+  'ui/icons.js',
+  'ui/cx.js',
+  // Pure time-of-day math for the seeding rule — no hooks, no browser APIs.
+  'react/default-time.js',
+])
 
 const failures = []
 for (const layer of ['react', 'ui']) {

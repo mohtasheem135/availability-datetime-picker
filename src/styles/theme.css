@@ -82,3 +82,96 @@
   border-style: var(--tw-border-style, solid);
   border-width: var(--bdp-border-width-medium, 1.5px);
 }
+
+/* ── Control size ──
+   The minimum hit area for an interactive cell (day, time slot): 36px at
+   desktop density, 44px inside a mobile sheet (`touch-density` below).
+
+   These are utilities, NOT `@theme` tokens, and that is load-bearing. A theme
+   token compiles to `--adp-height-…: var(--bdp-control-size, 36px)` declared
+   at `:root`, where the substitution happens — descendants inherit the already
+   resolved 36px, so an override on the sheet could never reach it. Declaring
+   the `var()` in the utility itself resolves it against the ELEMENT, which is
+   what lets `touch-density` on the sheet raise every cell inside it.
+
+   (This is the same reason docs/limitations.md says `--bdp-*` theming is
+   `:root`-level: the token indirection resolves at the root, once.) */
+@utility size-bdp-control {
+  width: var(--bdp-control-size, 36px);
+  height: var(--bdp-control-size, 36px);
+}
+@utility h-bdp-control {
+  height: var(--bdp-control-size, 36px);
+}
+@utility min-h-bdp-control {
+  min-height: var(--bdp-control-size, 36px);
+}
+
+/* Touch density for the mobile sheet. The drawer only exists below
+   `mobileBreakpointPx`, so applying this on the sheet is how the calendar and
+   slot list reach a 44px hit area without any component media-querying itself
+   (design-principles.md §8).
+
+   It has to be a prefixed UTILITY, not a rule on `.bdp-drawer`: hook classes
+   are a rule-free public API, and the collision guard rejects any unprefixed
+   selector in the shipped sheet. Retheme via `--bdp-control-size-touch`. */
+@utility touch-density {
+  --bdp-control-size: var(--bdp-control-size-touch, 44px);
+}
+
+/* ── Sheet gutter ──
+   One horizontal inset shared by every band in a mobile sheet: header,
+   summary, calendar, slot list, prose, footer. Sharing it is the point — a
+   calendar at a different inset from the summary above it reads as a layout
+   bug, which is exactly what a near-flush `px-1` calendar looked like.
+
+   It yields to the calendar rather than the other way round. Seven day cells
+   at the touch minimum need `7 * --bdp-control-size` (308px at 44px), so the
+   comfortable 16px gutter is capped at whatever is left over:
+
+     320px screen -> (320 - 308) / 2 =  6px   cells stay 44px
+     360px screen -> (360 - 308) / 2 = 26px   -> clamped to 16px
+     390px screen -> (390 - 308) / 2 = 41px   -> clamped to 16px
+
+   So every phone from 344px up gets the full gutter and one shared edge; only
+   the 320px class trades gutter for hit area, which is the right way round.
+   Percentages in `padding-inline` resolve against the containing block, so
+   this needs no media query and no measurement — the band adapts to whatever
+   width the sheet hands it. */
+@utility sheet-gutter {
+  padding-inline: max(
+    var(--bdp-sheet-gutter-min, 4px),
+    min(
+      var(--bdp-sheet-gutter, 16px),
+      (100% - 7 * var(--bdp-control-size, 44px)) / 2
+    )
+  );
+}
+
+/* ── Sticky calendar chrome ──
+   In a continuous month list the month caption and the weekday row both stay
+   put while the days scroll under them: without that you lose track of which
+   month you are in and which column is which about one flick into the list.
+
+   They stack, so the weekday row's `top` has to be exactly the caption's
+   height. One token drives both so they cannot drift apart, and a consumer
+   restyling the caption taller sets `--bdp-month-label-height` to match. */
+@utility month-label-h {
+  height: var(--bdp-month-label-height, 32px);
+}
+@utility under-month-label {
+  top: var(--bdp-month-label-height, 32px);
+}
+
+/* Clears the home indicator on notched phones. Applied to the SHEET, never to
+   the footer inside it: this is a plain `padding-bottom`, and among equal
+   unlayered utilities the stylesheet order decides — it is emitted after
+   `py-*` and would silently erase a footer's bottom padding everywhere,
+   desktop included.
+
+   Ships as a utility rather than an arbitrary `pb-[env(...)]` so the inset is
+   one themeable value: a consumer whose own layout already insets the bottom
+   sets `--bdp-safe-bottom: 0px` and the reservation disappears. */
+@utility safe-bottom {
+  padding-bottom: var(--bdp-safe-bottom, env(safe-area-inset-bottom, 0px));
+}

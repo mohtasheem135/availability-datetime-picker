@@ -100,6 +100,7 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
 | Field                 | Default | Meaning                                           |
 | --------------------- | ------- | ------------------------------------------------- |
 | `minRentalMinutes`    | 420     | shortest trip (7 h)                               |
+| `maxRentalMinutes`    | `null`  | longest trip, in minutes (`null` = uncapped)      |
 | `slotIntervalMinutes` | 30      | selectable tick size                              |
 | `leadTimeMinutes`     | 60      | earliest pickup = now + 1 h                       |
 | `turnaroundMinutes`   | 0       | gap required next to blocks (0 = back-to-back OK) |
@@ -109,6 +110,11 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
   sites.
 - "Block any window from now" (host-style tools):
   `config={{ minRentalMinutes: 0, leadTimeMinutes: 0 }}`.
+- **Trip length vs booking horizon** — two different caps, easy to confuse.
+  `maxAdvanceDays` bounds how far AHEAD a trip may be booked (an absolute
+  date); `maxRentalMinutes` bounds how LONG it may run (relative to whichever
+  start the user picks). "At most 30 days, starting any time this year" is
+  `config={{ maxRentalMinutes: 30 * 24 * 60 }}` — the horizon stays 365.
 - `onOpenChange={open => open && refetchAvailability()}` — refresh blocks on
   open.
 - `onIssues` — malformed block input reports; wire to your error monitoring.
@@ -132,6 +138,20 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
   <SingleDatePicker valueFormat='epoch-seconds' value={sec} onChange=... />
   <SingleDateTimePicker valueFormat='iso' value={isoString} onChange=... />
   ```
+- **`defaultTime`** (date+time components) — which time a day click
+  preselects. `'current-time'` (default) takes the clock, rounds it up to the
+  slot grid and looks for that time on the day you picked — at 10:15 with a
+  30-minute grid, 10:30. `'day-start'` is the pre-1.4 behaviour, which on a
+  future day means 12:00 AM. A literal `'09:00'` pins a fixed time. In every
+  case the result is the first _selectable_ slot at or after the target, so a
+  blocked target steps forward rather than falling back to midnight.
+- **`advanceOn`** (`DateTimeRangePicker`) — when the picker moves from the
+  start of the range to the end. `'date'` (default) moves as soon as a start
+  date is picked; `'time'` waits for the start time, so one endpoint is
+  finished before the user is moved to the next. Under `'time'`, clicking
+  another day while the start is unfinished changes the **start** date rather
+  than setting the end, and `phase` (and therefore `data-phase`) holds at
+  `pick-start` until the time confirms.
 - **`showFooter`** — the footer bar (selection summary + Clear/Done) on all
   four components; pass `false` when the surrounding product supplies its
   own summary and actions. Default `true`.
@@ -149,7 +169,87 @@ Defaults (`ENGINE_DEFAULTS`, exported from `/core` — documented per field):
   `DateTimeRangePicker`).
 - **Trigger clicks while open re-target, never close.** Clicking
   Pickup/Return with the picker already open switches the edited endpoint in
-  place. Close via Done, Esc, or a true outside click.
+  place. Close via Done, Esc, or a true outside click. On mobile the trigger
+  is behind the sheet, so the sheet header carries the step instead.
+
+### Mobile — the `mobile` prop
+
+Below `mobileBreakpointPx` (default 768) the picker is a **sequence of
+sheets**: a date sheet scrolling two months at a time, then — once a date is
+chosen — a time sheet stacked over it. Nothing is required to get this;
+`mobile` only seeds how the sheets present.
+
+Both sheets carry a **summary bar** under the title:
+
+```
+PICKUP   [ Mon, Aug 24 ]  [ 5:00 AM ]
+RETURN   [ Add date    ]  [ Time    ]
+```
+
+Every cell is its own control. Tapping a **time** opens that endpoint's time
+step directly — changing only the time never means re-picking the date.
+Tapping a **date** returns to the calendar targeting that endpoint. On mobile
+this is the only way to re-target, because the sheet covers the trigger
+fields. Date-only pickers render no summary: their footer already says the
+same thing.
+
+```tsx
+<DateTimeRangePicker
+  mobile={{
+    fullScreen: false, // both sheets full-screen? wins over date/time
+    date: 'sheet', // 'sheet' (85dvh) | 'full' (100dvh)
+    time: 'sheet', // 'sheet' | 'full' | 'inline'
+    months: 2, // months rendered at a time
+  }}
+  …
+/>
+```
+
+| Key          | Values                            | Default   |
+| ------------ | --------------------------------- | --------- |
+| `fullScreen` | boolean                           | unset     |
+| `date`       | `'sheet'` · `'full'`              | `'sheet'` |
+| `time`       | `'sheet'` · `'full'` · `'inline'` | `'sheet'` |
+| `months`     | number                            | `2`       |
+
+- **`fullScreen` is the switch you usually want.** `true` opens both sheets at
+  `100dvh`, `false` at `85dvh`. It overrides `date` and `time`, so reach for
+  those two only when the date step and the time step need different heights.
+- Sheet height is **entirely yours** — there is no in-sheet control that lets
+  the viewer change it, so what you pass is what renders.
+- `months` is a page size, not a cap: the list appends another page as the
+  user scrolls toward the end, stopping at the booking horizon. It starts
+  wide enough to include an existing selection, so reopening a trip booked
+  eight months out still lands on it.
+
+- `SingleDatePicker` and `DateOnlyRangePicker` select no time, so they accept
+  `date` and `months` only — passing `time` is a type error.
+- **`time: 'inline'`** puts the slot list back under the calendar in a single
+  sheet, as before 1.2. It is the pre-1.2 layout including its drawback: two
+  nested scrollers in one draggable sheet, where a downward swipe over the
+  slot list can dismiss the sheet. Use it only if you had built around that
+  layout.
+- `precision='minute'` on `SingleDateTimePicker` always stays inline — the
+  hour/minute selects are not a scroller, so they need no sheet of their own.
+- Ignored entirely at or above the breakpoint; the desktop popover is
+  unchanged.
+- Retheme the touch density with `--bdp-control-size-touch` (default 44px)
+  and the home-indicator inset with `--bdp-safe-bottom`.
+- The month list opens on the first day that can be picked (or on an existing
+  selection), and the weekday row is pinned above the scroll region rather
+  than repeated inside every month.
+- Every band in a sheet — header, summary, calendar, slot list, prose,
+  footer — shares one horizontal inset. It is `--bdp-sheet-gutter` (16px)
+  capped at whatever seven touch-sized day cells leave over, so it holds at
+  16px on every phone from 344px up and collapses uniformly below that
+  rather than shrinking the day cells.
+- **Keep your own page from overflowing sideways.** The sheets are
+  `position: fixed`, so they span the _layout_ viewport. If anything on the
+  page is wider than the screen, mobile browsers widen that viewport to fit
+  and the sheet renders wider than the display, clipped off the edge. The
+  usual causes are a flex item missing `min-width: 0`, an unbreakable inline
+  token, and a table with no scroll container — none of them in the picker,
+  all of them capable of breaking it.
 
 ## 4. Value formats — the one rule that prevents bugs
 
@@ -173,25 +273,31 @@ Import `availability-datetime-picker/styles.css` once, then override
 popover/drawer portals to `<body>`, so variables scoped to a wrapper element
 will not reach it.
 
-| Variable                      | Default                     | Used for                        |
-| ----------------------------- | --------------------------- | ------------------------------- |
-| `--bdp-primary`               | `#1b5eff`                   | selection, CTAs, focus ring     |
-| `--bdp-primary-dark`          | `#0f3fcc`                   | CTA hover                       |
-| `--bdp-primary-pale`          | `#e8eeff`                   | range band, info tints          |
-| `--bdp-foreground`            | `oklch(0.145 0 0)`          | primary text                    |
-| `--bdp-muted-foreground`      | `oklch(0.556 0 0)`          | secondary text                  |
-| `--bdp-accent`                | `oklch(0.97 0 0)`           | hover surfaces                  |
-| `--bdp-card`                  | `oklch(1 0 0)`              | popover/drawer/field surfaces   |
-| `--bdp-destructive`           | `oklch(0.577 0.245 27.325)` | invalid state                   |
-| `--bdp-ring`                  | `oklch(0.708 0 0)`          | focus-visible ring              |
-| `--bdp-red-pale`              | `#fee8e8`                   | invalid tint                    |
-| `--bdp-warning`               | `#d97706`                   | partial-day dot                 |
-| `--bdp-border-muted`          | `#e8e2da`                   | default borders                 |
-| `--bdp-border-muted-strong`   | `#d8d0c4`                   | emphasis borders, drawer handle |
-| `--bdp-radius-xs/sm/md/lg`    | `6px / 10px / 14px / 20px`  | radius scale                    |
-| `--bdp-shadow-elevated`       | soft two-layer shadow       | popover elevation               |
-| `--bdp-border-width-hairline` | `1px`                       | hairline borders                |
-| `--bdp-border-width-medium`   | `1.5px`                     | field borders                   |
+| Variable                      | Default                       | Used for                         |
+| ----------------------------- | ----------------------------- | -------------------------------- |
+| `--bdp-primary`               | `#1b5eff`                     | selection, CTAs, focus ring      |
+| `--bdp-primary-dark`          | `#0f3fcc`                     | CTA hover                        |
+| `--bdp-primary-pale`          | `#e8eeff`                     | range band, info tints           |
+| `--bdp-foreground`            | `oklch(0.145 0 0)`            | primary text                     |
+| `--bdp-muted-foreground`      | `oklch(0.556 0 0)`            | secondary text                   |
+| `--bdp-accent`                | `oklch(0.97 0 0)`             | hover surfaces                   |
+| `--bdp-card`                  | `oklch(1 0 0)`                | popover/drawer/field surfaces    |
+| `--bdp-destructive`           | `oklch(0.577 0.245 27.325)`   | invalid state                    |
+| `--bdp-ring`                  | `oklch(0.708 0 0)`            | focus-visible ring               |
+| `--bdp-red-pale`              | `#fee8e8`                     | invalid tint                     |
+| `--bdp-warning`               | `#d97706`                     | partial-day dot                  |
+| `--bdp-border-muted`          | `#e8e2da`                     | default borders                  |
+| `--bdp-border-muted-strong`   | `#d8d0c4`                     | emphasis borders, drawer handle  |
+| `--bdp-radius-xs/sm/md/lg`    | `6px / 10px / 14px / 20px`    | radius scale                     |
+| `--bdp-shadow-elevated`       | soft two-layer shadow         | popover elevation                |
+| `--bdp-border-width-hairline` | `1px`                         | hairline borders                 |
+| `--bdp-border-width-medium`   | `1.5px`                       | field borders                    |
+| `--bdp-control-size`          | `36px`                        | day / slot hit area (desktop)    |
+| `--bdp-control-size-touch`    | `44px`                        | day / slot hit area (in sheets)  |
+| `--bdp-safe-bottom`           | `env(safe-area-inset-bottom)` | sheet home-indicator inset       |
+| `--bdp-sheet-gutter`          | `16px`                        | sheet horizontal inset (max)     |
+| `--bdp-sheet-gutter-min`      | `4px`                         | sheet inset floor on tiny phones |
+| `--bdp-month-label-height`    | `32px`                        | sticky month caption height      |
 
 Tokens are the first of three styling handles. For per-part control — the
 `bdp-*` hook classes, the `data-*` state attributes, and the `classNames` part

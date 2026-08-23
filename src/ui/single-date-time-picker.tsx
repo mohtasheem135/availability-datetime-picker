@@ -32,14 +32,25 @@ import {
   encodeInstant,
 } from '../core/value-format'
 import { formatDayTimeLabel, resolveTimeZone } from '../core/zoned-day'
+import { DefaultTime } from '../react/default-time'
 import { SinglePrecision, useSinglePicker } from '../react/use-single-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
 import { MinuteTimeField } from './minute-time-field'
-import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
-import { PickerShell } from './picker-shell'
+import {
+  CalendarPickerAdapter,
+  CalendarWeekdayHeader,
+  RangeCalendar,
+} from './range-calendar'
+import { SheetSummary, SummaryEndpoint } from './sheet-summary'
+import {
+  MobilePresentation,
+  PickerShell,
+  SheetStep,
+  resolveSheetPresentation,
+} from './picker-shell'
 import { TimeSlotList } from './time-slot-list'
 import { TriggerField } from './trigger-field'
 
@@ -60,6 +71,13 @@ export interface SingleDateTimePickerProps<
   valueFormat?: F
   blocks?: RawBlockInput[]
   precision?: SinglePrecision
+  /**
+   * Which time a day click preselects. Default `'current-time'` — the next
+   * slot from the clock, on the chosen day. `'day-start'` restores the
+   * pre-1.4 behaviour; a literal `'HH:mm'` pins a fixed time. With
+   * `precision='minute'` an existing value's own time wins over this.
+   */
+  defaultTime?: DefaultTime
   /** Fixed trip start — value becomes the trip end (see module docs). */
   rangeAnchor?: FormattedInstant<F>
   config?: Partial<Omit<EngineConfig, 'timeZone'>>
@@ -75,6 +93,8 @@ export interface SingleDateTimePickerProps<
   slotHintLabels?: Partial<Record<SlotDisabledReason, string>>
   onIssues?: (issues: BlockParseIssue[]) => void
   onOpenChange?: (open: boolean) => void
+  /** Mobile sheet presentation — see `MobilePresentation`. */
+  mobile?: MobilePresentation
   mobileBreakpointPx?: number
   className?: string
   /**
@@ -104,6 +124,8 @@ export function SingleDateTimePicker<
   slotHintLabels,
   onIssues,
   onOpenChange,
+  defaultTime = 'current-time',
+  mobile,
   mobileBreakpointPx = 768,
   className,
   classNames: classNamesProp,
@@ -132,6 +154,7 @@ export function SingleDateTimePicker<
     blocks,
     config: engineConfig,
     precision,
+    defaultTime,
     rangeAnchor: anchorInstant,
     value: instantValue,
     onChange: (next, meta) => {
@@ -144,6 +167,15 @@ export function SingleDateTimePicker<
   const { engine, verdict } = picker
   const isMobile = useIsBelowBreakpoint(mobileBreakpointPx)
 
+  // Only the SLOT list earns its own sheet: it is a scroller, and a scroller
+  // nested inside the sheet's own scroller is what let a downward swipe
+  // dismiss the sheet. `precision='minute'` renders two selects and a toggle
+  // — nothing scrolls, so it stays inline whatever `mobile.time` says.
+  const timeStep = mobile?.time ?? 'sheet'
+  const separateTimeStep =
+    isMobile && timeStep !== 'inline' && precision === 'slots'
+  const [timeStepOpen, setTimeStepOpen] = React.useState(false)
+
   const issuesRef = React.useRef(onIssues)
   issuesRef.current = onIssues
   React.useEffect(() => {
@@ -152,7 +184,10 @@ export function SingleDateTimePicker<
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next)
-    if (!next) setBlockedInfo(null)
+    if (!next) {
+      setBlockedInfo(null)
+      setTimeStepOpen(false)
+    }
     onOpenChange?.(next)
   }
 
@@ -160,19 +195,29 @@ export function SingleDateTimePicker<
     instantValue !== null ? instantToDayKey(instantValue, timeZone) : null
 
   // Individual callbacks, not the `picker` object — see the note in
-  // booking-date-time-picker.
+  // date-time-range-picker.
   const { selectDay, isDayDisabled, dayStatus, slotsFor } = picker
+
+  // `selectDay` reports whether the click produced a selection — blocked days
+  // stay clickable so a tap can explain itself (anti-wipe). Advancing on the
+  // click alone would open a time sheet for a day that was never selected.
+  const selectDayAndAdvance = React.useCallback(
+    (date: Date) => {
+      if (selectDay(date) && separateTimeStep) setTimeStepOpen(true)
+    },
+    [selectDay, separateTimeStep],
+  )
 
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
     () => ({
       engine,
-      selectDay,
+      selectDay: selectDayAndAdvance,
       isDayDisabled,
       dayStatus,
       startDay: valueDay,
       endDay: valueDay,
     }),
-    [engine, selectDay, isDayDisabled, dayStatus, valueDay],
+    [engine, selectDayAndAdvance, isDayDisabled, dayStatus, valueDay],
   )
 
   // Enumerating a day's slots formats a label per tick; keep it off the
@@ -209,6 +254,21 @@ export function SingleDateTimePicker<
     </div>
   )
 
+  // One description of the slot list, rendered two ways: as a labelled panel
+  // beside the calendar, and as the whole body of the time sheet.
+  const slotListProps =
+    valueDay !== null && slots !== null
+      ? {
+          slots,
+          dayKey: valueDay,
+          selected: instantValue,
+          onSelect: picker.setTime,
+          showHints: showSlotHints,
+          hintLabels: slotHintLabels,
+          classNames,
+        }
+      : null
+
   const timePanel =
     precision === 'minute' ? (
       <div>
@@ -223,20 +283,14 @@ export function SingleDateTimePicker<
           classNames={classNames}
         />
       </div>
-    ) : valueDay !== null && slots !== null ? (
+    ) : slotListProps ? (
       <div className={cx(!isMobile && 'adp:w-44 adp:shrink-0')}>
         <p className='adp:mb-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground'>
           Time
         </p>
         <TimeSlotList
-          slots={slots}
-          dayKey={valueDay}
-          selected={instantValue}
-          onSelect={picker.setTime}
-          showHints={showSlotHints}
-          hintLabels={slotHintLabels}
+          {...slotListProps}
           className={isMobile ? 'adp:max-h-48' : undefined}
-          classNames={classNames}
         />
       </div>
     ) : null
@@ -245,7 +299,7 @@ export function SingleDateTimePicker<
     <div
       className={cx(
         PART.footer,
-        'adp:flex adp:items-center adp:justify-between adp:gap-3 adp:bw-hairline-t adp:border-bdp-border-muted adp:px-4 adp:py-3',
+        'adp:flex adp:shrink-0 adp:items-center adp:justify-between adp:gap-3 adp:bw-hairline-t adp:border-bdp-border-muted adp:sheet-gutter adp:py-3',
         classNames?.footer,
       )}
     >
@@ -287,6 +341,40 @@ export function SingleDateTimePicker<
     </div>
   ) : null
 
+  // One row: the chosen date and, when the time is its own step, the time.
+  // Tapping the time goes straight there — the reason the summary exists.
+  const summaryEndpoints: SummaryEndpoint[] = [
+    {
+      instant: instantValue,
+      active: timeStepOpen ? 'time' : 'date',
+      onEditDate: () => setTimeStepOpen(false),
+      onEditTime: separateTimeStep ? () => setTimeStepOpen(true) : undefined,
+      timeUnavailableReason:
+        valueDay === null ? 'Choose a date first' : undefined,
+    },
+  ]
+
+  const timeStepConfig: SheetStep | undefined =
+    separateTimeStep && slotListProps
+      ? {
+          title: 'Time',
+          open: timeStepOpen,
+          onOpenChange: setTimeStepOpen,
+          presentation: resolveSheetPresentation(
+            mobile?.fullScreen,
+            timeStep === 'full' ? 'full' : 'sheet',
+          ),
+          children: (
+            <>
+              <div className='adp:flex adp:min-h-0 adp:flex-1 adp:flex-col adp:sheet-gutter adp:pb-2'>
+                <TimeSlotList {...slotListProps} fill />
+              </div>
+              {footer}
+            </>
+          ),
+        }
+      : undefined
+
   const notices = (
     <>
       {blockedInfo && (
@@ -310,21 +398,44 @@ export function SingleDateTimePicker<
       open={open}
       onOpenChange={handleOpenChange}
       isMobile={isMobile}
+      title={label}
       trigger={trigger}
+      presentation={resolveSheetPresentation(mobile?.fullScreen, mobile?.date)}
+      timeStep={timeStepConfig}
+      summary={
+        isMobile ? (
+          <SheetSummary
+            endpoints={summaryEndpoints}
+            timeZone={timeZone}
+            classNames={classNames}
+          />
+        ) : undefined
+      }
       contentClassName={isMobile ? undefined : 'adp:p-4'}
       classNames={classNames}
     >
       {isMobile ? (
         <>
-          <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-2 adp:pt-3'>
-            <RangeCalendar
-              adapter={calendarAdapter}
-              numberOfMonths={1}
-              classNames={classNames}
-            />
-            <div className='adp:mt-3 adp:flex adp:flex-col adp:gap-2'>
+          {/* Pinned above the scroll region, not repeated inside every
+              month — see CalendarWeekdayHeader. */}
+          <CalendarWeekdayHeader classNames={classNames} />
+          {/* The single scroll region of this sheet — see picker-shell. */}
+          <div className='adp:flex adp:min-h-0 adp:flex-1 adp:flex-col adp:gap-3 adp:overflow-y-auto adp:overscroll-contain adp:pb-3'>
+            {/* One shared inset for every band in the sheet — `sheet-gutter`
+                yields to the calendar on a 320px phone so the day cells keep
+                their 44px hit area (styles/theme.css). */}
+            <div className='adp:sheet-gutter'>
+              <RangeCalendar
+                adapter={calendarAdapter}
+                numberOfMonths={1}
+                layout='continuous'
+                monthsPerPage={mobile?.months}
+                classNames={classNames}
+              />
+            </div>
+            <div className='adp:flex adp:flex-col adp:gap-3 adp:sheet-gutter adp:empty:hidden'>
               {notices}
-              {timePanel}
+              {!separateTimeStep && timePanel}
             </div>
           </div>
           {footer}

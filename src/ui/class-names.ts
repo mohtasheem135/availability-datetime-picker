@@ -44,10 +44,28 @@ export interface PickerClassNames {
   popover?: string
   /** Mobile bottom-sheet surface. */
   drawer?: string
+  /** The mobile sheet's header bar (back · title · close). */
+  sheetHeader?: string
+  /** The title inside the sheet header. */
+  sheetTitle?: string
+  /** The header's back button — only rendered on the time step. */
+  sheetBack?: string
+  /** The header's close (×) button. */
+  sheetClose?: string
+  /** The time step's sheet surface, additive on top of `drawer`. */
+  timeSheet?: string
+  /** The sheet's date/time summary bar. */
+  summary?: string
+  /** The uppercase endpoint caption inside the summary bar. */
+  summaryLabel?: string
+  /** Each date / time control inside the summary bar. */
+  summaryControl?: string
   /** The calendar's outer months container. */
   calendar?: string
   /** A single month grid. */
   month?: string
+  /** The month name/year caption — sticky in the mobile month list. */
+  monthLabel?: string
   /** The weekday header cells (Mo, Tu, …). */
   weekday?: string
   /** Every day button. */
@@ -101,8 +119,17 @@ export const PART = {
   triggerValue: 'bdp-trigger-value',
   popover: 'bdp-popover',
   drawer: 'bdp-drawer',
+  sheetHeader: 'bdp-sheet-header',
+  sheetTitle: 'bdp-sheet-title',
+  sheetBack: 'bdp-sheet-back',
+  sheetClose: 'bdp-sheet-close',
+  timeSheet: 'bdp-time-sheet',
+  summary: 'bdp-summary',
+  summaryLabel: 'bdp-summary-label',
+  summaryControl: 'bdp-summary-control',
   calendar: 'bdp-calendar',
   month: 'bdp-month',
+  monthLabel: 'bdp-month-label',
   weekday: 'bdp-weekday',
   day: 'bdp-day',
   slotList: 'bdp-slot-list',

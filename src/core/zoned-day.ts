@@ -242,6 +242,28 @@ function wallMinuteOfHour(instant: Instant, timeZone: string): number {
 }
 
 /**
+ * Round an arbitrary instant DOWN to the wall-clock slot grid in the zone.
+ * Grid instants pass through unchanged.
+ *
+ * The counterpart to {@link roundUpToSlotGrid}, and for the same reason it
+ * reads the wall-clock minute rather than doing `instant % gridMs`: zones at
+ * a :30 or :45 UTC offset are not aligned to the epoch, so modulo arithmetic
+ * lands between ticks. Used for the LATEST valid instant under a cap, where
+ * rounding up would step past the bound it is enforcing.
+ */
+export function roundDownToSlotGrid(
+  instant: Instant,
+  timeZone: string,
+  intervalMinutes: number,
+): Instant {
+  const withinMinute = instant % MINUTE_MS
+  const floored = instant - withinMinute
+  const minute = wallMinuteOfHour(floored, timeZone)
+  const remainder = minute % intervalMinutes
+  return floored - remainder * MINUTE_MS
+}
+
+/**
  * Round an arbitrary instant up to the wall-clock slot grid (:00/:30 for a
  * 30-min interval) in the zone. Grid instants pass through unchanged.
  */

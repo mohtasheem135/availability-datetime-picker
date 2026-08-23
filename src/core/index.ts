@@ -35,6 +35,7 @@ export {
   localDateToDayKey,
   nextDayStart,
   resolveTimeZone,
+  roundDownToSlotGrid,
   roundUpToSlotGrid,
   wallTimeParts,
   wallTimeToInstant,

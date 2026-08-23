@@ -36,6 +36,7 @@ import {
   instantToDayKey,
   nextDayStart,
   resolveTimeZone,
+  roundDownToSlotGrid,
   roundUpToSlotGrid,
 } from './zoned-day'
 
@@ -57,6 +58,11 @@ export interface AvailabilityEngine {
   pickupSlots(day: DayKey): Slot[]
   returnSlots(day: DayKey, pickup: Instant): Slot[]
   minValidReturn(pickup: Instant): Instant | null
+  /**
+   * Latest return allowed for `pickup`: the trip-length cap and the next
+   * block, whichever binds first, floored to the slot grid.
+   */
+  maxValidReturn(pickup: Instant): Instant
   validateRange(pickup: Instant, ret: Instant): Verdict
   /** Validate one standalone instant against window + blocks (single modes). */
   validateInstant(instant: Instant): Verdict
@@ -75,6 +81,8 @@ export function createAvailabilityEngine(
     now: config.now ?? Date.now(),
     minRentalMinutes:
       config.minRentalMinutes ?? ENGINE_DEFAULTS.minRentalMinutes,
+    maxRentalMinutes:
+      config.maxRentalMinutes ?? ENGINE_DEFAULTS.maxRentalMinutes,
     slotIntervalMinutes:
       config.slotIntervalMinutes ?? ENGINE_DEFAULTS.slotIntervalMinutes,
     leadTimeMinutes: config.leadTimeMinutes ?? ENGINE_DEFAULTS.leadTimeMinutes,
@@ -86,6 +94,12 @@ export function createAvailabilityEngine(
 
   const { timeZone, now } = resolved
   const minRentalMs = resolved.minRentalMinutes * MINUTE_MS
+  // null = uncapped. Kept nullable rather than defaulted to Infinity so every
+  // read site has to say out loud that the cap is optional.
+  const maxRentalMs =
+    resolved.maxRentalMinutes === null
+      ? null
+      : resolved.maxRentalMinutes * MINUTE_MS
   const tickMs = resolved.slotIntervalMinutes * MINUTE_MS
   const leadMs = resolved.leadTimeMinutes * MINUTE_MS
   const turnaroundMs = resolved.turnaroundMinutes * MINUTE_MS
@@ -102,6 +116,22 @@ export function createAvailabilityEngine(
   const earliestPickup = windowMin
 
   const { blocks, issues } = parseRawBlocks(raw)
+
+  // A cap below the floor leaves no valid trip at all. Both bounds are still
+  // honoured literally — quietly dropping one would hide the mistake behind a
+  // calendar that merely looks wrong — but the contradiction is reported so a
+  // developer can see why everything is disabled (design-decisions.md §6).
+  const configConflict = maxRentalMs !== null && maxRentalMs < minRentalMs
+  if (configConflict) {
+    issues.push({
+      id: null,
+      problem: 'config-conflict',
+      raw: {
+        minRentalMinutes: resolved.minRentalMinutes,
+        maxRentalMinutes: resolved.maxRentalMinutes,
+      },
+    })
+  }
   const merged: MergedInterval[] = mergeBlocks(blocks)
   const todayKey = instantToDayKey(now, timeZone)
   const windowMinDay = instantToDayKey(windowMin, timeZone)
@@ -140,6 +170,21 @@ export function createAvailabilityEngine(
     )
     const clamp = maxCheckout(pickup)
     return target <= clamp ? target : null
+  }
+
+  /**
+   * Deliberately NOT folded into `maxCheckout`: that bound means "the next
+   * booking is in the way" and carries the 'beyond-clamp' vocabulary, and it
+   * is also read by `minValidReturn`, `defaultRange` and the suggester — one
+   * cap folded in there would quietly change four behaviours.
+   */
+  function maxValidReturn(pickup: Instant): Instant {
+    const clamp = maxCheckout(pickup)
+    const capped =
+      maxRentalMs === null ? clamp : Math.min(clamp, pickup + maxRentalMs)
+    // Floored, never rounded up: rounding up would step past the very bound
+    // being enforced.
+    return roundDownToSlotGrid(capped, timeZone, resolved.slotIntervalMinutes)
   }
 
   function dayInfo(day: DayKey): DayInfo {
@@ -223,6 +268,12 @@ export function createAvailabilityEngine(
     if (instant < windowMin && hasExplicitMin) return 'outside-window'
     if (instant < now && !hasExplicitMin) return 'past'
     if (instant < pickup + minRentalMs) return 'min-duration'
+    // Before 'beyond-clamp' deliberately: when a return is past both the cap
+    // and the next block, first-match-wins reports whichever bound is
+    // tighter, which is the one the user can do something about.
+    if (maxRentalMs !== null && instant > pickup + maxRentalMs) {
+      return 'max-duration'
+    }
     if (instant > clamp) return 'beyond-clamp'
     return undefined
   }
@@ -332,6 +383,18 @@ export function createAvailabilityEngine(
       })
     }
 
+    if (maxRentalMs !== null && ret - pickup > maxRentalMs) {
+      const days = (resolved.maxRentalMinutes as number) / (24 * 60)
+      const span =
+        days >= 1 && Number.isInteger(days)
+          ? `${days} day${days === 1 ? '' : 's'}`
+          : `${Math.round(((resolved.maxRentalMinutes as number) / 60) * 10) / 10} hours`
+      violations.push({
+        code: 'TOO_LONG',
+        message: `Trips can be at most ${span} long.`,
+      })
+    }
+
     if (ret > windowMax) {
       violations.push(
         hasExplicitMax
@@ -431,7 +494,16 @@ export function createAvailabilityEngine(
    * the minimum rental).
    */
   function defaultRange(durationMinutes = 2880): BookingWindow | null {
-    const durationMs = Math.max(durationMinutes * MINUTE_MS, minRentalMs)
+    // Contradictory bounds admit no valid window at all, so there is no
+    // honest default to seed. Returning one anyway would open the picker onto
+    // a range the user never chose and cannot repair — worse than opening
+    // onto nothing. The contradiction is already on `issues`.
+    if (configConflict) return null
+    // Below here the cap is known to sit at or above the floor, so clamping
+    // the requested duration to it can never fall through the floor.
+    const requested = Math.max(durationMinutes * MINUTE_MS, minRentalMs)
+    const durationMs =
+      maxRentalMs === null ? requested : Math.min(requested, maxRentalMs)
     let pickup = roundUpToSlotGrid(
       earliestPickup,
       timeZone,
@@ -444,8 +516,11 @@ export function createAvailabilityEngine(
         if (pickup + durationMs <= clamp) {
           return { pickup, ret: pickup + durationMs }
         }
-        if (pickup + minRentalMs <= clamp) {
-          return { pickup, ret: clamp }
+        // Shrink to fit the gap — but never past the cap.
+        const shrunk =
+          maxRentalMs === null ? clamp : Math.min(clamp, pickup + maxRentalMs)
+        if (pickup + minRentalMs <= shrunk) {
+          return { pickup, ret: shrunk }
         }
       }
       pickup += tickMs
@@ -457,6 +532,7 @@ export function createAvailabilityEngine(
     now,
     horizon,
     minRentalMs,
+    maxRentalMs,
     tickMs,
     earliestPickup,
     isPickupFree,
@@ -479,6 +555,7 @@ export function createAvailabilityEngine(
     pickupSlots,
     returnSlots,
     minValidReturn,
+    maxValidReturn,
     validateRange,
     validateInstant,
     isDaySelectable,

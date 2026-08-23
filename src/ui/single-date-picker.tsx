@@ -21,8 +21,16 @@ import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
-import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
-import { PickerShell } from './picker-shell'
+import {
+  CalendarPickerAdapter,
+  CalendarWeekdayHeader,
+  RangeCalendar,
+} from './range-calendar'
+import {
+  MobileDatePresentation,
+  PickerShell,
+  resolveSheetPresentation,
+} from './picker-shell'
 import { TriggerField } from './trigger-field'
 
 export interface SingleDatePickerProps<F extends DayValueFormat = 'day-key'> {
@@ -48,6 +56,8 @@ export interface SingleDatePickerProps<F extends DayValueFormat = 'day-key'> {
   error?: string
   /** Footer bar (selected-date summary + Clear). Default true. */
   showFooter?: boolean
+  /** Mobile sheet presentation — see `MobileDatePresentation`. */
+  mobile?: MobileDatePresentation
   mobileBreakpointPx?: number
   className?: string
   /**
@@ -71,6 +81,7 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   disabledReason,
   error,
   showFooter = true,
+  mobile,
   mobileBreakpointPx = 768,
   className,
   classNames: classNamesProp,
@@ -104,7 +115,7 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   const { engine } = picker
 
   // Individual callbacks, not the `picker` object — see the note in
-  // booking-date-time-picker.
+  // date-time-range-picker.
   const { selectDay, isDayDisabled, dayStatus } = picker
 
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
@@ -144,76 +155,103 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
     </div>
   )
 
+  // Calendar + notices. The footer is deliberately NOT part of this: on mobile
+  // it is pinned below the scroll region, and living inside it meant Clear sat
+  // ~300px below the fold, reachable only after scrolling past every month.
   const body = (
     <>
-      <RangeCalendar
-        adapter={calendarAdapter}
-        numberOfMonths={1}
-        classNames={classNames}
-      />
-      <div className='adp:mt-2 adp:flex adp:flex-col adp:gap-2'>
-        {blockedInfo && (
+      {/* One shared inset for every band in the sheet — `sheet-gutter` yields
+          to the calendar on a 320px phone so the day cells keep their 44px
+          hit area (styles/theme.css). */}
+      <div className={cx(isMobile && 'adp:sheet-gutter')}>
+        <RangeCalendar
+          adapter={calendarAdapter}
+          numberOfMonths={1}
+          layout={isMobile ? 'continuous' : 'paged'}
+          monthsPerPage={mobile?.months}
+          classNames={classNames}
+        />
+      </div>
+      {blockedInfo && (
+        <div className={cx(isMobile ? 'adp:sheet-gutter' : 'adp:mt-2')}>
           <DayReasonHint
             info={blockedInfo}
             timeZone={timeZone}
             onDismiss={() => setBlockedInfo(null)}
             className={classNames?.hint}
           />
-        )}
-        {showFooter && (
-          <div
-            className={cx(
-              PART.footer,
-              'adp:flex adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted adp:pt-2',
-              classNames?.footer,
-            )}
-          >
-            <p
-              className={cx(
-                PART.footerSummary,
-                'adp:text-xs adp:font-semibold adp:text-bdp-foreground',
-                classNames?.footerSummary,
-              )}
-            >
-              {dayValue !== null
-                ? formatDayLabel(dayStart(dayValue, timeZone), timeZone)
-                : 'Select a date'}
-            </p>
-            <button
-              type='button'
-              onClick={() => {
-                picker.clear()
-                setOpen(false)
-              }}
-              className={cx(
-                PART.clearButton,
-                'adp:rounded-bdp-sm adp:px-2 adp:py-1 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
-                classNames?.clearButton,
-              )}
-            >
-              Clear
-            </button>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </>
   )
+
+  const footer = showFooter ? (
+    <div className={cx(!isMobile && 'adp:mt-2')}>
+      <div
+        className={cx(
+          PART.footer,
+          'adp:flex adp:shrink-0 adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted',
+          isMobile ? 'adp:sheet-gutter adp:py-3' : 'adp:pt-2',
+          classNames?.footer,
+        )}
+      >
+        <p
+          className={cx(
+            PART.footerSummary,
+            'adp:text-xs adp:font-semibold adp:text-bdp-foreground',
+            classNames?.footerSummary,
+          )}
+        >
+          {dayValue !== null
+            ? formatDayLabel(dayStart(dayValue, timeZone), timeZone)
+            : 'Select a date'}
+        </p>
+        <button
+          type='button'
+          onClick={() => {
+            picker.clear()
+            setOpen(false)
+          }}
+          className={cx(
+            PART.clearButton,
+            'adp:rounded-bdp-sm adp:px-2 adp:py-1 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
+            classNames?.clearButton,
+          )}
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+  ) : null
 
   return (
     <PickerShell
       open={open}
       onOpenChange={setOpen}
       isMobile={isMobile}
+      title={label}
       trigger={trigger}
+      presentation={resolveSheetPresentation(mobile?.fullScreen, mobile?.date)}
       contentClassName={isMobile ? undefined : 'adp:p-4'}
       classNames={classNames}
     >
       {isMobile ? (
-        <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-4 adp:pt-3'>
-          {body}
-        </div>
+        <>
+          {/* Pinned above the scroll region, not repeated inside every
+              month — see CalendarWeekdayHeader. */}
+          <CalendarWeekdayHeader classNames={classNames} />
+          {/* The single scroll region of this sheet — see picker-shell. The
+              footer sits outside it, pinned. */}
+          <div className='adp:flex adp:min-h-0 adp:flex-1 adp:flex-col adp:gap-3 adp:overflow-y-auto adp:overscroll-contain adp:pb-3'>
+            {body}
+          </div>
+          {footer}
+        </>
       ) : (
-        body
+        <>
+          {body}
+          {footer}
+        </>
       )}
     </PickerShell>
   )

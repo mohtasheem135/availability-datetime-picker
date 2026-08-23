@@ -14,18 +14,38 @@ DateTimeRangePicker ─┐
 SingleDateTimePicker ──┤            ┌─ RangeCalendar (react-day-picker)
 SingleDatePicker ──────┼─ PickerShell ─┤─ TimeSlotList / MinuteTimeField
 DateOnlyRangePicker ───┘  (popover /  │─ DayReasonHint / SuggestionBanner
-                           drawer)    └─ footer (phase text · Clear · Done)
+                           sheets)    └─ footer (phase text · Clear · Done)
         triggers: TriggerField ×N  or  SearchBarTrigger
 ```
 
 ## `PickerShell` — the responsive container
 
 [picker-shell.tsx](../src/ui/picker-shell.tsx). Renders the trigger inline,
-and the content in a **Radix Popover** (desktop/tablet) or a **vaul
-bottom-sheet drawer** (below the mobile breakpoint, default 768 px). The
-drawer owns scroll locking — no hand-rolled locks.
+and the content in a **Radix Popover** (desktop/tablet) or **vaul
+bottom-sheets** (below the mobile breakpoint, default 768 px). The drawer
+owns scroll locking — no hand-rolled locks.
 
-Two load-bearing details:
+On mobile the shell is a **sequence of sheets**, not one surface: a date
+sheet, and — for the pickers that select a time — a time sheet stacked over
+it via `Drawer.NestedRoot`. Each sheet is `handle · header · one scroll
+region · footer`:
+
+```
+┌─────────────────────────────┐
+│           ▁▁▁▁              │  Drawer.Handle — the ONLY drag surface
+│  ‹  Pickup time          ×  │  back (step 2) · title · close
+│ PICKUP [Mon, Aug 24][5:00AM]│  SheetSummary — every cell a control
+│ RETURN [Add date   ][Time  ]│
+├─────────────────────────────┤
+│                             │
+│  exactly one scroll region  │  months (step 1) OR slots (step 2)
+│                             │
+├─────────────────────────────┤
+│  summary          Clear Done│  footer
+└─────────────────────────────┘
+```
+
+Eight load-bearing details:
 
 1. **Outside-click re-target guard.** The trigger fields live in the popover
    _anchor_, which Radix considers "outside" the content. Clicking
@@ -35,12 +55,50 @@ Two load-bearing details:
    it, Radix dismisses and the field's `onClick` instantly reopens, a
    visible flicker.
 2. **The `bdp` scope class** sits on every package-rendered root —
-   the trigger wrapper _and_ both portalled surfaces (popover content,
-   drawer content). It scopes the package's minimal element reset (the
-   shipped stylesheet has no preflight and must never restyle consumer
-   elements). Any new portalled surface **must** carry `bdp` too (see
+   the trigger wrapper _and_ every portalled surface (popover content, both
+   sheets). It scopes the package's minimal element reset (the shipped
+   stylesheet has no preflight and must never restyle consumer elements).
+   Any new portalled surface **must** carry `bdp` too (see
    `HINT_CONTENT_CLASS` in time-slot-list.tsx and the standalone
    `SuggestionBanner` for the precedent).
+3. **One scroll region per sheet.** This is why the time step is its own
+   sheet rather than a section under the calendar. Two nested scrollers
+   inside one draggable sheet made a downward swipe in the slot list dismiss
+   the sheet outright, discarding the selection — see
+   [design-decisions.md](./design-decisions.md). `handleOnly` reinforces it:
+   only `Drawer.Handle` drags, so no swipe over content can dismiss.
+4. **Height is declared, never derived.** `presentation='sheet'` is `85dvh`
+   with a rounded top; `'full'` is `100dvh` squared off. A content-sized
+   sheet grew ~190px the instant a date was picked. Deliberately **not**
+   vaul `snapPoints`: snap points keep the content full-height and translate
+   it down, which pushes the footer (Clear/Done) off screen — measured at
+   929px on a 664px viewport.
+5. **`title` is required.** It is the sheet's accessible name and its header
+   text. It used to be one hardcoded string, so every picker — including the
+   single-date ones — announced "Select trip dates".
+6. **`touch-density`** on the sheet raises `--bdp-control-size` to 44px, so
+   the calendar and slot list grow on touch without media-querying
+   themselves (design-principles.md §8). The sheet's bands share one
+   horizontal inset through the `sheet-gutter` utility, which yields to those
+   44px cells on a 320px screen instead of letting the calendar sit at a
+   different edge from the summary above it.
+7. **The summary bar is the only mobile re-target path.** The sheet covers
+   the trigger fields, so without it the only way to reach a time was to
+   re-pick its date, and the only way to switch endpoints was to clear. Each
+   row splits into a date control and a time control; the time control opens
+   the time step directly. Rendered only by the pickers that have a time step
+   — see [sheet-summary.tsx](../src/ui/sheet-summary.tsx).
+8. **`presentation` IS the height, not a seed.** The shell holds no height
+   state of its own: what the prop says is what renders, for the life of the
+   sheet. An in-sheet resize control was tried and removed — it made the prop
+   advisory, so `'full'` could be undone by a stray tap. `MobilePresentation`
+   resolves through `resolveSheetPresentation`, where `fullScreen` overrides
+   the per-step `date` / `time`. The value is published as
+   `data-presentation`.
+
+`title`, `presentation` and `timeStep` are the shell's mobile API;
+`data-surface`, `data-presentation`, `data-step` and `data-phase` publish the
+state for consumer CSS ([styling-api.md](./styling-api.md)).
 
 ## `RangeCalendar` + `CalendarPickerAdapter`
 
@@ -48,6 +106,45 @@ Two load-bearing details:
 (v9), run **with its `timeZone` prop** so every rendered cell is the
 display-zone calendar day. Month navigation is bounded by
 `startMonth = min(windowMin, now)` and `endMonth = horizon`.
+
+Two layouts, selected by the `layout` prop:
+
+|               | `'paged'` (desktop)             | `'continuous'` (mobile)                                               |
+| ------------- | ------------------------------- | --------------------------------------------------------------------- |
+| Months        | 1–2, side by side               | `monthsPerPage` at a time (default 2), appending toward the horizon   |
+| Navigation    | prev/next arrows                | scroll (`hideNavigation`)                                             |
+| Grid          | intrinsic width, `size-9` cells | `w-full table-fixed`, cells from `--bdp-control-size`                 |
+| Month caption | centred between the arrows      | left-aligned and **sticky**                                           |
+| Weekday row   | one `<thead>` per month         | hidden; the sheet pins one `CalendarWeekdayHeader` above the scroller |
+| Opens at      | the selection's month           | the selection, else the first day that can be picked                  |
+
+Each layout is its **own frozen module constant** (`DAY_PICKER_CLASS_NAMES`,
+`CONTINUOUS_CLASS_NAMES`), never a merge computed per render — RDP lists
+`props.classNames` in the `useMemo` that builds its `DateLib`, so a fresh
+object remounts every cell and drops focus.
+
+Three things about continuous mode that look like style but are not:
+
+- **`months` must not keep `sm:flex-row`.** The drawer runs up to
+  `mobileBreakpointPx` (768) while `sm:` is 640, so a landscape phone would
+  lay a year of months out side by side.
+- **`month_grid` must be `w-full table-fixed`.** A full-width day _button_
+  alone is not enough: auto table layout sizes columns to their content and
+  the cells collapse to ~17px wide.
+- **The weekday row is not the calendar's to render.** RDP emits one per
+  month; a scrolling list needs one, pinned, outside the scroller — see
+  `CalendarWeekdayHeader`, which takes its labels from RDP's own
+  `formatWeekdayName` so they cannot drift from the grid.
+- **The month list scrolls to the selection on open,** or to the first
+  actionable day when there is none. It moves the ancestor
+  scroller by hand rather than calling `scrollIntoView`, which would also
+  scroll the sheet itself — the same reason `TimeSlotList` moves its own
+  container.
+- **The list pages rather than rendering the horizon.** An
+  `IntersectionObserver` on a sentinel appends the next `monthsPerPage` months
+  400px before the end comes into view. The _initial_ window is
+  `max(pageSize, months-to-selection)` — a value eight months out has to be
+  rendered before it can be scrolled to.
 
 `CalendarPickerAdapter` is the narrow interface the calendar needs from ANY
 selection hook:
@@ -103,16 +200,33 @@ Styling strategy — the part most likely to regress if edited casually:
 
 ### `DateTimeRangePicker`
 
-[booking-date-time-picker.tsx](../src/ui/booking-date-time-picker.tsx) —
+[date-time-range-picker.tsx](../src/ui/date-time-range-picker.tsx) —
 trip range + times over `useBookingPicker`.
 
 Beyond the props documented in [usage.md](./usage.md), behaviour worth
 knowing when reviewing:
 
-- **Responsive tiers**: mobile (< `mobileBreakpointPx`, default 768) =
-  drawer, one month, stacked sections; tablet (< `tabletBreakpointPx`,
-  default 1024) = popover, one month, slots below; desktop = popover, two
-  months, slot column on the right (`w-44`).
+- **Responsive tiers**: mobile (< `mobileBreakpointPx`, default 768) = a date
+  sheet holding one continuously scrolling month list, then a time sheet
+  stacked over it; tablet (< `tabletBreakpointPx`, default 1024) = popover,
+  one month, slots below; desktop = popover, two months, slot column on the
+  right (`w-44`). The `mobile` prop chooses each sheet's presentation
+  (`'sheet'` / `'full'`) and can fold the time step back inline
+  (`mobile={{ time: 'inline' }}`) — see [usage.md](./usage.md).
+- **The time step follows the endpoint that was COMMITTED**, which is not
+  `editing`: under the default `advanceOn: 'date'`, committing a pickup day
+  immediately advances `editing` to `'return'`, so reading `editing` offered
+  return times to someone who had just chosen a pickup date. `selectDay`
+  returns the endpoint it set (or `null` when the click was rejected), and
+  that return value is both the trigger for opening the step and the choice
+  of which slots it shows. Being value-driven rather than `editing`-driven is
+  why `advanceOn: 'time'` needed no changes here at all — the mobile flow was
+  already time-first in spirit.
+- **The footer distinguishes "no date yet" from "date chosen, awaiting the
+  time".** Under `advanceOn: 'time'` the phase holds at `pick-start` after the
+  date is committed, so a single "Select a pickup date" string would be wrong
+  half the time; the copy switches to "Select a pickup time", and the mobile
+  sheet title with it.
 - **`openOn(field)`** powers both trigger variants: sets the edited endpoint
   (return only allowed once a pickup exists), and only fires
   `handleOpenChange(true)` when not already open — so `onOpenChange` (the
@@ -120,7 +234,10 @@ knowing when reviewing:
 - **Slot panel** shows the slots of the _active_ endpoint's day
   (`pickupSlots(activeDay)` or `returnSlots(activeDay, pickup)`).
 - **Footer phase text**: "Select a pickup date" → "Select a return date" →
-  formatted duration ("2 days, 3 hours"). Footer buttons: Clear
+  formatted duration ("2 days, 3 hours"). On mobile the sheet **header**
+  names the step ("Pickup date", "Pickup time") and the footer keeps the
+  phase/summary — saying the same sentence in both spent two rows on one
+  message. Footer buttons: Clear
   (`picker.clear`) and Done (closes; committing happened on every change).
 - **`onIssues`** fires from an effect whenever a new engine instance carries
   parse issues.

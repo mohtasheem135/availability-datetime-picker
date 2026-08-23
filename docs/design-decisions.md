@@ -187,6 +187,124 @@ regardless — so without running it, the break would only ever surface for a us
 - **Engine `now` is injectable** (`EngineConfig.now`) — deterministic tests,
   no fake timers.
 
+## 10b. The mobile flow is two sheets, and why
+
+Measured on the pre-1.2 mobile surface across four device profiles
+(iPhone SE / 13, Pixel 5, Galaxy S9+) with the audit that is now
+[scripts/mobile-audit.mjs](../scripts/mobile-audit.mjs). Each decision below
+is pinned by an assertion there, so re-merging any of it fails the check
+rather than shipping.
+
+**Nested scrollers are the root cause, not a symptom.** One sheet held the
+calendar and the slot list, so the sheet's own scroller contained the slot
+list's. vaul's drag detection resolved against the outer one, and a downward
+swipe inside the slot list _dismissed the sheet_, discarding the selection
+the user had just made (with the list already scrolled, the same swipe did
+nothing at all). Splitting the time step into its own sheet removes the
+nesting instead of working around it — `handleOnly` is the belt-and-braces
+on top. **`mobile={{ time: 'inline' }}` restores the old single-sheet
+layout and therefore the old nesting**; it exists for consumers who had
+built around it, and is not the default for this reason.
+
+**Not vaul `snapPoints`.** They were the obvious way to offer "partial" vs
+"full", and they are wrong here: snap points keep the content at full height
+and translate it down, so everything below the active stop is off screen —
+including the footer holding Clear/Done, measured with its bottom edge at
+929px on a 664px viewport. Fixed `85dvh` / `100dvh` heights give the same two
+presentations with the footer always on the visible bottom edge.
+
+**`dvh`, never `vh`.** `vh` resolves against the large viewport, so a
+collapsing mobile URL bar leaves the bottom of the sheet under the browser
+chrome.
+
+**Two CSS traps worth not rediscovering:**
+
+- `--size-bdp-control` as an `@theme` token could not work. Theme tokens
+  compile to `--adp-*: var(--bdp-*, fallback)` declared at `:root`, where the
+  substitution happens; descendants inherit the already-resolved value, so an
+  override on the sheet can never reach it. The control size ships as
+  `@utility` rules instead, whose `var()` resolves against the element. (Same
+  reason [limitations.md](./limitations.md) says `--bdp-*` theming is
+  `:root`-level.)
+- `safe-bottom` on a footer silently erased its `py-*` bottom padding —
+  desktop included. Among equal unlayered utilities the stylesheet order
+  decides, and `safe-bottom` is emitted later. The inset belongs on the
+  sheet.
+- A calendar with its own narrower gutter looked broken. Seven 44px cells
+  need 308px, which a 320px screen cannot give up alongside a 16px gutter, so
+  the calendar was first inset by 4px while every other band kept 16px. The
+  grid then started 12px left of the summary sitting directly above it and
+  read as overflowing the sheet — the report was "calendar overflowing", and
+  it was an alignment defect, not an overflow one. `sheet-gutter` computes the
+  conflict away: `max(4px, min(16px, (100% - 7 * --bdp-control-size) / 2))`
+  gives every band one edge, full 16px from 344px up, collapsing together
+  only where the alternative is a sub-44px target.
+
+**Two side-by-side trigger fields do not survive a phone.** At 390px each is
+146px wide, and a formatted instant plus its zone abbreviation does not fit;
+the flex row shrank the date to its min-content width and stacked
+"Wed, Aug 26, 12:00 AM" four words deep, making a 98px-tall trigger. The
+fields stack below `mobileBreakpointPx` (§8 — the shell decides layout for
+the viewport, so `layout='row'` still names the desktop arrangement), and the
+value line carries `min-w-0` + `truncate` so one clipped line is the worst
+case rather than a four-line block. The footer's zone note gets the same
+treatment from the other end: the full sentence truncated to "Times are in
+the resource's local time (G…", so mobile prints `Times in GMT+5:30` — the
+abbreviation is the part that carried the meaning.
+
+**The weekday row is pinned by the sheet, not rendered by the calendar.**
+react-day-picker emits one `<thead>` per month, which in a scrolling list
+means the same seven labels appear once per month AND scroll out of view
+inside each one. Making them `position: sticky` does not work — sticky on a
+`<th>` does not survive the table's collapsed borders, verified by measuring
+the row's `bottom` at 134px while the scroller's top was at 250px. So the
+continuous layout hides the row (`weekdays: 'adp:hidden'`) and the sheet
+renders one `CalendarWeekdayHeader` above its scroll region.
+
+Two details make that safe rather than clever. The labels come from RDP's own
+`formatWeekdayName` + `defaultDateLib`, so they cannot disagree with the grid
+below — including which day the week starts on — the day the package passes
+DayPicker a `locale`. And the hook class moves with the visible row, so
+`.bdp-weekday` keeps matching exactly one element per sheet instead of also
+matching seven hidden `<th>`s in every rendered month.
+
+**The list opens on the first day that can be picked.** Reopening with a
+selection reveals the selection; opening without one used to land on the 1st
+of the current month, behind however many past days that month had run
+through — 22 cells on the audit's fixed clock, which put today 7.7px below the
+fold of a 320px screen. Two different jobs, so the effect branches rather than
+sharing one rule: reveal-if-hidden for a selection, align-to-top for a fresh
+open. The alignment measures the sticky caption instead of assuming its
+height, or the row it scrolls to lands underneath it.
+
+**Sheet height is the integrator's, and only the integrator's.** 1.3.0 first
+shipped a ⌃ / ⌄ control in the header that let the viewer switch between
+partial and full screen, which made `presentation` a _seed_: you could ask for
+`'full'` and a stray tap would collapse it. Both the control and the internal
+`expanded` state are gone. `presentation` is now the height, full stop, and
+`mobile.fullScreen` is the switch that sets it —
+`resolveSheetPresentation(fullScreen, step)`, where `fullScreen` overrides the
+per-step `date` / `time` so the common case is one boolean rather than two
+matching strings.
+
+The `bdp-sheet-resize` hook class and the `sheetResize` part went with it: a
+part that can never render is API that can only mislead. The `up` / `down`
+chevron paths went too, for the same reason.
+
+**The footer is pinned outside the scroll region.** `SingleDatePicker` kept
+its footer inside the scroller, which put Clear ~300px below the fold on an
+iPhone SE — reachable only after scrolling past every rendered month. Every
+sheet now renders `{scroller}{footer}` as siblings.
+
+**`selectDay` reports what it committed.** The two-step flow needs to know
+both _whether_ a click selected anything (blocked days stay clickable —
+§7) and _which_ endpoint it set. Re-deriving that from `editing` was wrong:
+committing a pickup day advances `editing` to `'return'` in the same tick, so
+the time sheet offered return times to someone who had just picked a pickup
+date. `useBookingPicker.selectDay` now returns `PickerField | null` and
+`useSinglePicker.selectDay` returns `boolean` — additive for callers that
+ignore the result.
+
 ## 11. Performance posture
 
 Chosen simplicity over micro-optimization, with the hot paths cached:

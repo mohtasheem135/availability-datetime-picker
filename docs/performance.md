@@ -67,6 +67,21 @@ Parsing/merging is O(n log n) in block count; classification and slot
 enumeration scan merged intervals. Hundreds of blocks stay sub-millisecond
 per interaction.
 
+## The mobile month list
+
+The mobile date sheet renders **two months at a time** (`mobile.months`),
+appending another page as an `IntersectionObserver` sentinel nears the
+viewport — about 60 day cells and ~700px of scroll per page at a 44px cell.
+
+Rendering the whole horizon instead was measured first and rejected: 13
+months at the default `maxAdvanceDays: 365` is ~400 day cells and ~4,300px of
+scroll. The engine was never the constraint — `dayInfo` is memoized, so a
+full year is one cold pass of ~4.1 ms — but the DOM and the scroll distance
+were, and months past the next couple are rarely the ones picked.
+
+Paging is not virtualization: months already rendered stay rendered, so
+scrolling back is free and the scroll position never jumps.
+
 ## Render path
 
 - One memoized engine per picker; rebuilds only on `blocks`/`config`

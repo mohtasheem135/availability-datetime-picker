@@ -66,15 +66,63 @@ complete value is invalid).
 
 Transition rules (in [use-booking-picker.ts](../src/react/use-booking-picker.ts)):
 
-| Event                                     | Rule                                                                                                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectDay` while editing pickup          | pickup = first enabled pickup slot of the day; if the existing return no longer validates, re-clamp it to `minValidReturn(pickup)` (case 8); switch `editing` to `'return'`. |
-| `selectDay` while editing return          | if the clicked day is **before** the current pickup day → treat as a pickup restart from there; else return = first enabled return slot of the day.                          |
-| `selectDay` on a day with no enabled slot | no-op + `onBlockedAttempt(dayInfo)`.                                                                                                                                         |
-| `setPickupTime(instant)`                  | set pickup; re-clamp return if pushed invalid (cases 8/17).                                                                                                                  |
-| `setReturnTime(instant)`                  | set return only.                                                                                                                                                             |
-| `applySuggestion()`                       | adopt the suggested window, switch editing to return.                                                                                                                        |
-| `clear()`                                 | both endpoints null, editing back to pickup.                                                                                                                                 |
+| Event                                     | Rule                                                                                                                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectDay` while editing pickup          | pickup = the `defaultTime` slot of that day (see below); if the existing return no longer validates, re-clamp it (case 8); switch `editing` to `'return'` **unless `advanceOn: 'time'`**. |
+| `selectDay` while editing return          | if the clicked day is **before** the current pickup day → treat as a pickup restart from there; else return = the `defaultTime` slot of that day.                                         |
+| `selectDay` on a day with no enabled slot | no-op + `onBlockedAttempt(dayInfo)`.                                                                                                                                                      |
+| `setPickupTime(instant)`                  | set pickup; re-clamp return if pushed invalid (cases 8/17); under `advanceOn: 'time'` this is where `editing` switches to `'return'`.                                                     |
+| `setReturnTime(instant)`                  | set return only.                                                                                                                                                                          |
+| `applySuggestion()`                       | adopt the suggested window, switch editing to return.                                                                                                                                     |
+| `clear()`                                 | both endpoints null, editing back to pickup.                                                                                                                                              |
+
+`selectDay` **returns the endpoint it committed** (`'pickup'` / `'return'`),
+or `null` when the click produced nothing. Read that return value rather than
+re-deriving the outcome from `editing`: under the default `advanceOn: 'date'`
+committing a pickup advances `editing` to `'return'` in the same tick, under
+`advanceOn: 'time'` it does not, and a click before the current pickup day
+restarts the range — none of that is predictable from outside the hook. The
+mobile time step is driven entirely by it, which is why the two-sheet flow
+needed no changes when `advanceOn` was added.
+`useSinglePicker.selectDay` returns a `boolean` for the same reason.
+
+### `defaultTime` — which time a day click commits
+
+A day is not a value, so clicking one has to commit an instant. The rule was
+"the day's first enabled slot", which is right for **today** — the lead-time
+window disables everything earlier, so the first enabled slot _is_ the next
+possible time — but degenerates on a **future** day, where nothing disables
+midnight and the user gets 12:00 AM.
+
+| `defaultTime`              | Commits                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `'current-time'` (default) | The clock rounded up to the slot grid, on the chosen day. 10:15 with a 30-minute grid → 10:30. |
+| `'day-start'`              | The day's first selectable slot — the pre-1.4 behaviour.                                       |
+| `'HH:mm'`                  | That wall-clock time, e.g. `'09:00'`.                                                          |
+
+In every case the result is the first **selectable** slot at or after the
+target, so a blocked or too-early target steps forward rather than falling all
+the way back to midnight. On today the fallback fires naturally and the
+behaviour is unchanged. Built from `roundUpToSlotGrid` + `wallTimeParts` +
+`wallTimeToInstant` ([default-time.ts](../src/react/default-time.ts)) — the
+same three helpers `useSinglePicker`'s `precision: 'minute'` branch composes.
+
+### `advanceOn` — when the edit target moves
+
+`'date'` (default) moves to the return as soon as a pickup **day** is picked.
+`'time'` waits for the pickup **time**, so one endpoint is finished before the
+user is moved to the next.
+
+Two consequences worth knowing before turning it on:
+
+- `phase` follows it. The seeded instant is still committed on the day click
+  (the slot list needs an anchor), so a purely value-derived `phase` would
+  report `pick-end` while the user is still choosing a start time. Under
+  `advanceOn: 'time'` it holds at `pick-start` until `editing` moves. `phase`
+  is published as `data-phase`, so this is public surface.
+- While the start is unfinished, `selectDay` still dispatches on `editing`, so
+  clicking another day changes the **start** date rather than setting the end.
+  That is the honest reading of "you haven't finished the start yet".
 
 Calendar bindings: `isDayDisabled` gates by `isReturnDayDisabled(day, pickup)`
 when editing the return (clamp view), else `isPickupDayDisabled`.

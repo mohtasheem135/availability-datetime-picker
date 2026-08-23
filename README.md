@@ -8,7 +8,8 @@ verdict all derive from one pure engine, so they can never disagree.
 
 - **4 styled components** — trip range + times, single date + time (30-min
   slots or exact minute), single date, date-only range — sharing one
-  responsive shell (popover ≥768 px, bottom-sheet drawer below).
+  responsive shell: a popover ≥768 px, and below it bottom sheets that step
+  from a scrolling month list to the time list, with 44 px touch targets.
 - **Headless hooks** if you want your own UI on the same state machines.
 - **A pure availability engine** (`/core`, zero React) you can also run
   server-side to validate what the client picked.
@@ -160,6 +161,7 @@ ui/      Styled components on react-day-picker, Radix Popover/Tooltip, vaul.
 ```
 
 Engine rules are all configurable (`EngineConfig`): `minRentalMinutes` (420),
+`maxRentalMinutes` (`null` — uncapped trip length, distinct from the horizon),
 `slotIntervalMinutes` (30), `leadTimeMinutes` (60), `turnaroundMinutes` (0),
 `maxAdvanceDays` (365), plus an explicit `window {min,max}` for past-allowed
 or future-capped selection. Presets `dateOnlyConfig()` /

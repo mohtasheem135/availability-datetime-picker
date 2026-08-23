@@ -28,6 +28,7 @@ import {
   Verdict,
 } from '../core/types'
 import { wallTimeParts, wallTimeToInstant } from '../core/zoned-day'
+import { DefaultTime, seedInstantForDay } from './default-time'
 import { dayKeyFromCalendarDate } from './use-booking-picker'
 
 export type SinglePrecision = 'slots' | 'minute'
@@ -36,6 +37,11 @@ export interface UseSinglePickerOptions {
   blocks?: RawBlockInput[]
   config: EngineConfig
   precision?: SinglePrecision
+  /**
+   * Which time a day click preselects when there is no previous value to
+   * re-anchor. Default `'current-time'`. See {@link DefaultTime}.
+   */
+  defaultTime?: DefaultTime
   /** Fixed trip start: value becomes a trip END validated against it. */
   rangeAnchor?: Instant
   value?: Instant | null
@@ -48,7 +54,13 @@ export interface UseSinglePickerReturn {
   engine: ReturnType<typeof createAvailabilityEngine>
   value: Instant | null
   verdict: Verdict | null
-  selectDay: (date: Date) => void
+  /**
+   * Commit a calendar day. Returns whether it produced a selection — blocked
+   * days stay clickable (anti-wipe), so a click is not a selection, and a
+   * caller advancing a wizard step must react to this rather than to the
+   * click.
+   */
+  selectDay: (date: Date) => boolean
   setTime: (instant: Instant) => void
   clear: () => void
   isDayDisabled: (date: Date) => boolean
@@ -66,6 +78,7 @@ export function useSinglePicker(
     blocks = EMPTY_BLOCKS,
     config,
     precision = 'slots',
+    defaultTime = 'current-time',
     rangeAnchor,
     value: controlledValue,
     defaultValue = null,
@@ -131,11 +144,11 @@ export function useSinglePicker(
   )
 
   const selectDay = useCallback(
-    (date: Date) => {
+    (date: Date): boolean => {
       const day = dayKeyFromCalendarDate(date)
       if (isDayDisabled(date)) {
         onBlockedAttemptRef.current?.(engine.dayInfo(day))
-        return
+        return false
       }
 
       if (precision === 'minute' && value !== null) {
@@ -148,21 +161,30 @@ export function useSinglePicker(
           candidate = firstSlot ? firstSlot.instant : candidate
         }
         commit(candidate)
-        return
+        return true
       }
 
-      const first = slotsFor(day).find(s => !s.disabled)
-      if (!first) {
+      const seeded = seedInstantForDay(
+        slotsFor(day),
+        day,
+        defaultTime,
+        timeZone,
+        engine.config.now,
+        engine.config.slotIntervalMinutes,
+      )
+      if (seeded === null) {
         onBlockedAttemptRef.current?.(engine.dayInfo(day))
-        return
+        return false
       }
-      commit(first.instant)
+      commit(seeded)
+      return true
     },
     [
       engine,
       precision,
       value,
       timeZone,
+      defaultTime,
       validate,
       slotsFor,
       isDayDisabled,

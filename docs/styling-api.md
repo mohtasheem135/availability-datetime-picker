@@ -63,29 +63,40 @@ shipped sheet; they exist purely so you can target parts from your own
 stylesheet with no props threaded through your component tree.
 
 `bdp-root` · `bdp-trigger` · `bdp-trigger-label` · `bdp-trigger-value` ·
-`bdp-popover` · `bdp-drawer` · `bdp-calendar` · `bdp-month` · `bdp-weekday` ·
-`bdp-day` · `bdp-slot-list` · `bdp-slot` · `bdp-minute-field` · `bdp-footer` ·
-`bdp-footer-summary` · `bdp-clear-button` · `bdp-done-button` · `bdp-banner` ·
-`bdp-hint`
+`bdp-popover` · `bdp-drawer` · `bdp-time-sheet` · `bdp-sheet-header` ·
+`bdp-sheet-title` · `bdp-sheet-back` · `bdp-sheet-close` ·
+`bdp-summary` · `bdp-summary-label` · `bdp-summary-control` · `bdp-calendar` ·
+`bdp-month` · `bdp-month-label` · `bdp-weekday` · `bdp-day` · `bdp-slot-list` ·
+`bdp-slot` · `bdp-minute-field` · `bdp-footer` · `bdp-footer-summary` ·
+`bdp-clear-button` · `bdp-done-button` · `bdp-banner` · `bdp-hint`
 
 State lives on the same element as `data-*`, so structure and state compose
 into the `(0,2,0)` selector you need:
 
-| Element                       | Attribute                                                   | Values                                                                                        |
-| ----------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `.bdp-day`                    | `data-status`                                               | `past` · `available` · `partial` · `checkout-only` · `blocked`                                |
-|                               | `data-selected`                                             | present on either endpoint                                                                    |
-|                               | `data-range-start` / `data-range-end` / `data-range-middle` | present when true                                                                             |
-|                               | `data-today`                                                | present when true                                                                             |
-|                               | `data-unavailable`                                          | not past, but unselectable for the field being edited                                         |
-| `.bdp-slot`                   | `data-selected` / `data-enabled`                            | `"true"` when true                                                                            |
-|                               | `data-reason`                                               | `past` · `lead-time` · `blocked` · `min-duration` · `beyond-clamp` · `outside-window`         |
-| `.bdp-trigger`                | `data-field`                                                | `pickup` · `return` · `from` · `to` · `date`                                                  |
-|                               | `data-active` / `data-invalid` / `data-disabled`            | present when true                                                                             |
-| `.bdp-popover`, `.bdp-drawer` | `data-surface`                                              | `popover` · `drawer`                                                                          |
-|                               | `data-phase`                                                | `pick-start` · `pick-end` · `complete` — both range pickers; the single pickers have no phase |
-| `.bdp-minute-field`           | `data-disabled`                                             | present until a day is chosen                                                                 |
-| `.bdp-hint`                   | `data-status`                                               | the `DayStatus` that triggered it                                                             |
+| Element                       | Attribute                                                   | Values                                                                                                 |
+| ----------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `.bdp-day`                    | `data-status`                                               | `past` · `available` · `partial` · `checkout-only` · `blocked`                                         |
+|                               | `data-selected`                                             | present on either endpoint                                                                             |
+|                               | `data-range-start` / `data-range-end` / `data-range-middle` | present when true                                                                                      |
+|                               | `data-today`                                                | present when true                                                                                      |
+|                               | `data-unavailable`                                          | not past, but unselectable for the field being edited                                                  |
+| `.bdp-slot`                   | `data-selected` / `data-enabled`                            | `"true"` when true                                                                                     |
+|                               | `data-reason`                                               | `past` · `lead-time` · `blocked` · `min-duration` · `max-duration` · `beyond-clamp` · `outside-window` |
+| `.bdp-trigger`                | `data-field`                                                | `pickup` · `return` · `from` · `to` · `date`                                                           |
+|                               | `data-active` / `data-invalid` / `data-disabled`            | present when true                                                                                      |
+| `.bdp-popover`, `.bdp-drawer` | `data-surface`                                              | `popover` · `drawer`                                                                                   |
+|                               | `data-phase`                                                | `pick-start` · `pick-end` · `complete` — both range pickers; the single pickers have no phase          |
+|                               | `data-presentation`                                         | `sheet` · `full` — mobile sheets only                                                                  |
+|                               | `data-step`                                                 | `date` · `time` — mobile sheets only; `time` also carries `.bdp-time-sheet`                            |
+| `.bdp-summary-control`        | `data-part`                                                 | `date` · `time` — which half of the endpoint this control edits                                        |
+|                               | `data-active`                                               | present on the control whose step is open                                                              |
+| `.bdp-minute-field`           | `data-disabled`                                             | present until a day is chosen                                                                          |
+| `.bdp-hint`                   | `data-status`                                               | the `DayStatus` that triggered it                                                                      |
+
+One note on `bdp-weekday`: on desktop it marks each `<th>` in every month
+grid; inside a mobile sheet it marks the seven cells of the single pinned
+weekday row instead, because the per-month rows are hidden there. Either way
+it matches exactly the labels a viewer can see.
 
 `data-status` is worth calling out: it distinguishes _blocked_ from
 _checkout-only_ from _partial_, which no amount of class-watching could tell you
@@ -148,9 +159,11 @@ accidentally delete the layout.
 
 | Group    | Parts                                                                                                                                                |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell    | `root` · `popover` · `drawer`                                                                                                                        |
+| Shell    | `root` · `popover` · `drawer` · `timeSheet`                                                                                                          |
+| Sheet    | `sheetHeader` · `sheetTitle` · `sheetBack` · `sheetClose` — mobile only                                                                              |
+| Summary  | `summary` · `summaryLabel` · `summaryControl` — mobile only, time-bearing pickers                                                                    |
 | Trigger  | `trigger` · `triggerLabel` · `triggerValue`                                                                                                          |
-| Calendar | `calendar` · `month` · `weekday`                                                                                                                     |
+| Calendar | `calendar` · `month` · `monthLabel` · `weekday`                                                                                                      |
 | Day      | `day` · `dayToday` · `daySelected` · `dayRangeStart` · `dayRangeEnd` · `dayRangeMiddle` · `dayBlocked` · `dayPartial` · `dayPast` · `dayUnavailable` |
 | Time     | `slotList` · `slot` · `slotSelected` · `slotDisabled` · `minuteField`                                                                                |
 | Footer   | `footer` · `footerSummary` · `clearButton` · `doneButton`                                                                                            |

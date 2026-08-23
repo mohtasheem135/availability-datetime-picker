@@ -20,8 +20,16 @@ import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
 import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
-import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
-import { PickerShell } from './picker-shell'
+import {
+  CalendarPickerAdapter,
+  CalendarWeekdayHeader,
+  RangeCalendar,
+} from './range-calendar'
+import {
+  MobileDatePresentation,
+  PickerShell,
+  resolveSheetPresentation,
+} from './picker-shell'
 import { TriggerField } from './trigger-field'
 
 /** `DayRangeValue` in the consumer's wire format. */
@@ -51,6 +59,8 @@ export interface DateOnlyRangePickerProps<
   disabledReason?: string
   /** Footer bar (range summary + Clear + Done). Default true. */
   showFooter?: boolean
+  /** Mobile sheet presentation — see `MobileDatePresentation`. */
+  mobile?: MobileDatePresentation
   mobileBreakpointPx?: number
   tabletBreakpointPx?: number
   className?: string
@@ -73,6 +83,7 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   disabled = false,
   disabledReason,
   showFooter = true,
+  mobile,
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
@@ -120,7 +131,7 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   const { engine } = picker
 
   // Individual callbacks, not the `picker` object — see the note in
-  // booking-date-time-picker.
+  // date-time-range-picker.
   const { selectDay, isDayDisabled, dayStatus } = picker
 
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
@@ -144,7 +155,15 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
 
   const trigger = (
     <div className={cx('adp:flex adp:flex-col adp:gap-1', className)}>
-      <div className='adp:grid adp:grid-cols-2 adp:gap-2'>
+      {/* Stacked below `mobileBreakpointPx` — see date-time-range-picker:
+          two 146px fields cannot hold a formatted date. */}
+      <div
+        className={cx(
+          isMobile
+            ? 'adp:flex adp:flex-col adp:gap-2'
+            : 'adp:grid adp:grid-cols-2 adp:gap-2',
+        )}
+      >
         <TriggerField
           label={labels?.from ?? 'From'}
           instant={
@@ -201,7 +220,7 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
     <div
       className={cx(
         PART.footer,
-        'adp:flex adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted adp:px-4 adp:py-3',
+        'adp:flex adp:shrink-0 adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted adp:sheet-gutter adp:py-3',
         classNames?.footer,
       )}
     >
@@ -250,26 +269,49 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
       open={open}
       onOpenChange={setOpen}
       isMobile={isMobile}
+      title={
+        phase === 'pick-start'
+          ? `${labels?.from ?? 'From'} date`
+          : phase === 'pick-end'
+            ? `${labels?.to ?? 'To'} date`
+            : 'Dates'
+      }
       trigger={trigger}
+      presentation={resolveSheetPresentation(mobile?.fullScreen, mobile?.date)}
       contentClassName={isMobile ? undefined : 'adp:p-4'}
       classNames={classNames}
       phase={phase}
     >
       {isMobile ? (
         <>
-          <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-2 adp:pt-3'>
-            <RangeCalendar
-              adapter={calendarAdapter}
-              numberOfMonths={1}
-              classNames={classNames}
-            />
-            {blockedInfo && (
-              <DayReasonHint
-                info={blockedInfo}
-                timeZone={timeZone}
-                onDismiss={() => setBlockedInfo(null)}
-                className={cx('adp:mt-2', classNames?.hint)}
+          {/* Pinned above the scroll region, not repeated inside every
+              month — see CalendarWeekdayHeader. */}
+          <CalendarWeekdayHeader classNames={classNames} />
+          {/* The single scroll region of this sheet — see picker-shell. */}
+          <div className='adp:flex adp:min-h-0 adp:flex-1 adp:flex-col adp:gap-3 adp:overflow-y-auto adp:overscroll-contain adp:pb-3'>
+            {/* One shared inset for every band in the sheet — `sheet-gutter`
+                yields to the calendar on a 320px phone so the day cells keep
+                their 44px hit area (styles/theme.css). */}
+            <div className='adp:sheet-gutter'>
+              <RangeCalendar
+                adapter={calendarAdapter}
+                numberOfMonths={1}
+                layout='continuous'
+                monthsPerPage={mobile?.months}
+                classNames={classNames}
               />
+            </div>
+            {blockedInfo && (
+              /* The gutter insets the callout BOX, so it wraps the hint
+                 rather than padding inside its own border. */
+              <div className='adp:sheet-gutter'>
+                <DayReasonHint
+                  info={blockedInfo}
+                  timeZone={timeZone}
+                  onDismiss={() => setBlockedInfo(null)}
+                  className={classNames?.hint}
+                />
+              </div>
             )}
           </div>
           {footer}

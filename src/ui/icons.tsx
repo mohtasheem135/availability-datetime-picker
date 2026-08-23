@@ -41,18 +41,19 @@ export function ClockIcon({ size, ...props }: IconProps) {
   )
 }
 
+const CHEVRON_PATH = {
+  left: 'm15 18-6-6 6-6',
+  right: 'm9 18 6-6-6-6',
+} as const
+
 export function ChevronIcon({
   size,
   direction = 'right',
   ...props
-}: IconProps & { direction?: 'left' | 'right' }) {
+}: IconProps & { direction?: keyof typeof CHEVRON_PATH }) {
   return (
     <svg {...base(size, props)}>
-      {direction === 'left' ? (
-        <path d='m15 18-6-6 6-6' />
-      ) : (
-        <path d='m9 18 6-6-6-6' />
-      )}
+      <path d={CHEVRON_PATH[direction]} />
     </svg>
   )
 }

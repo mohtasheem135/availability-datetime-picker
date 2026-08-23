@@ -24,13 +24,14 @@ picker produced.
 
 ### Engine defaults (`ENGINE_DEFAULTS`)
 
-| Field                 | Default | Effect                                                                                                                                                                                  |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `minRentalMinutes`    | 420     | Shortest trip (7 h). Rejects short ranges (`TOO_SHORT`), disables short return slots (`min-duration`), and disables pickup slots from which no minimum trip fits before the next block. |
-| `slotIntervalMinutes` | 30      | Wall-clock tick size (`:00`/`:30`). Also the suggestion search grid.                                                                                                                    |
-| `leadTimeMinutes`     | 60      | Earliest pickup = `now + 60 min` (`lead-time` slots, `LEAD_TIME` violations).                                                                                                           |
-| `turnaroundMinutes`   | 0       | Gap required between a trip and any block, on both sides. 0 = exact touch allowed (half-open).                                                                                          |
-| `maxAdvanceDays`      | 365     | Booking horizon from `now` (`BEYOND_MAX_ADVANCE`).                                                                                                                                      |
+| Field                 | Default | Effect                                                                                                                                                                                                                                                                                                |
+| --------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `minRentalMinutes`    | 420     | Shortest trip (7 h). Rejects short ranges (`TOO_SHORT`), disables short return slots (`min-duration`), and disables pickup slots from which no minimum trip fits before the next block.                                                                                                               |
+| `maxRentalMinutes`    | `null`  | Longest trip, in minutes between the two endpoints — `null` is uncapped. Rejects long ranges (`TOO_LONG`) and disables return slots and whole return days past `pickup + this` (`max-duration`). NOT `maxAdvanceDays`: that bounds how far ahead you may book, this bounds how long the booking runs. |
+| `slotIntervalMinutes` | 30      | Wall-clock tick size (`:00`/`:30`). Also the suggestion search grid.                                                                                                                                                                                                                                  |
+| `leadTimeMinutes`     | 60      | Earliest pickup = `now + 60 min` (`lead-time` slots, `LEAD_TIME` violations).                                                                                                                                                                                                                         |
+| `turnaroundMinutes`   | 0       | Gap required between a trip and any block, on both sides. 0 = exact touch allowed (half-open).                                                                                                                                                                                                        |
+| `maxAdvanceDays`      | 365     | Booking horizon from `now` (`BEYOND_MAX_ADVANCE`).                                                                                                                                                                                                                                                    |
 
 These are **client-side product constants** — a consumer with per-resource
 settings should feed them into `EngineConfig` per instance
@@ -163,13 +164,23 @@ minValidReturn(instant) === null → 'min-duration'   ← case 17: a pickup from
 ```
 
 `returnSlots(day, pickup)` — reasons: `outside-window`/`past`,
-`min-duration` (before `pickup + minRental`), `beyond-clamp` (after
-`maxCheckout(pickup)`).
+`min-duration` (before `pickup + minRental`), `max-duration` (after
+`pickup + maxRental`), `beyond-clamp` (after `maxCheckout(pickup)`).
+
+The order matters and is first-match-wins: `max-duration` is tested **before**
+`beyond-clamp`, so a return past both the length cap and the next booking
+reports whichever bound is tighter — the one the user can act on.
 
 `maxCheckout(pickup)` is the padded start of the first merged interval at or
 after the pickup, clamped to the horizon — the "you cannot span a block"
 rule (case 2). `minValidReturn(pickup)` grid-rounds
-`pickup + minRentalMs` up and returns `null` if it exceeds the clamp.
+`pickup + minRentalMs` up and returns `null` if it exceeds the clamp;
+`maxValidReturn(pickup)` is the mirror — `min(pickup + maxRental, clamp)`
+grid-rounded **down**, since rounding up would step past the bound it
+enforces. The length cap is deliberately NOT folded into `maxCheckout`: that
+bound means "the next booking is in the way", carries the `beyond-clamp`
+vocabulary, and is also read by `minValidReturn`, `defaultRange` and the
+suggester — folding would quietly change four behaviours at once.
 
 Day-level gates are built on slots:
 `isPickupDayDisabled(day)` = outside window-day bounds, or
@@ -182,20 +193,34 @@ bounds and status `available`/`partial`.
 
 `validateRange(pickup, ret)` accumulates **all** violations (except
 `INVERTED`, which short-circuits): window-min vocabulary as above,
-`TOO_SHORT`, window-max vocabulary, and `OVERLAPS_BLOCKS` listing **every**
-offending block (case 20) with turnaround padding applied. Messages are
+`TOO_SHORT`, `TOO_LONG`, window-max vocabulary, and `OVERLAPS_BLOCKS` listing
+**every** offending block (case 20) with turnaround padding applied. The order
+is load-bearing: an existing test asserts the exact violation array, so a new
+code has to be pushed at its documented position, not appended. Messages are
 human-ready, formatted in the display zone.
 
 `validateInstant(instant)` is the standalone-instant model (single modes
 without a `rangeAnchor`): window bounds + _strictly inside_ a block —
 boundary instants are free on **both** sides (half-open semantics, case 21).
 
+A self-contradictory config — `maxRentalMinutes` below `minRentalMinutes` —
+leaves no valid trip at all. Both bounds are still honoured literally rather
+than one being dropped, and the contradiction is reported as a
+`config-conflict` entry on `engine.issues` so a developer can see why
+everything is disabled.
+
 ### Defaults and suggestions
 
 `defaultRange(durationMinutes = 2880)` walks the slot grid from the earliest
 pickup and returns the first bookable window: full desired duration if it
 fits before the clamp, otherwise shrunk to the clamp (never below the
-minimum rental) (case 18).
+minimum rental) (case 18). Both the requested duration and the shrink branch
+are capped by `maxRentalMinutes`, so it never proposes a window the same
+engine would immediately reject. When the cap sits _below_ `minRentalMinutes`
+no window can satisfy both bounds, so it returns `null` instead of seeding a
+selection the user never chose and cannot repair — the contradiction is on
+`engine.issues`. `suggestNearestWindow` refuses the same case for the same
+reason.
 
 `suggestNearestWindow(desired)` delegates to
 [suggest.ts](../src/core/suggest.ts): a bidirectional walk over the slot
@@ -204,7 +229,9 @@ Manhattan distance in ticks — `|Δstart| + 2·|Δduration|` (losing duration
 costs double; shifting a trip beats shortening it). Each direction prunes
 itself once its `|Δstart|` alone exceeds the best score, so termination is
 guaranteed and the search is near-optimal-exit. Returns `null` when nothing
-fits within the horizon (case 19's "suggest instead of dead-end").
+fits within the horizon (case 19's "suggest instead of dead-end"). The length
+cap bounds both the desired duration and each candidate's clamp, for the same
+reason.
 
 ## Complexity notes
 

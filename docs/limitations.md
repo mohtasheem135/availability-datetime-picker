@@ -8,7 +8,8 @@ Explicit exclusions, with what it would take to close each one.
    day", extend `end` in your mapping layer — the engine stays half-open by
    design.
 
-2. **No per-resource settings source.** `minRentalMinutes`, `leadTimeMinutes`,
+2. **No per-resource settings source.** `minRentalMinutes`,
+   `maxRentalMinutes`, `leadTimeMinutes`,
    `turnaroundMinutes`, `maxAdvanceDays` are all configurable, but the
    package has no notion of where they come from — wire your own settings
    into `EngineConfig` per instance.
