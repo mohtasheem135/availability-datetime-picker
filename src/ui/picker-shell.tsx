@@ -8,6 +8,7 @@ import * as PopoverPrimitive from '@radix-ui/react-popover'
 import * as React from 'react'
 import { Drawer as DrawerPrimitive } from 'vaul'
 
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 
 interface PickerShellProps {
@@ -18,6 +19,9 @@ interface PickerShellProps {
   trigger: React.ReactNode
   children: React.ReactNode
   contentClassName?: string
+  classNames?: PickerClassNames
+  /** Published as `data-phase` on both surfaces for consumer styling. */
+  phase?: string
 }
 
 export function PickerShell({
@@ -27,6 +31,8 @@ export function PickerShell({
   trigger,
   children,
   contentClassName,
+  classNames,
+  phase,
 }: PickerShellProps) {
   const anchorRef = React.useRef<HTMLDivElement>(null)
 
@@ -37,21 +43,27 @@ export function PickerShell({
   if (isMobile) {
     return (
       <>
-        <div className='bdp contents'>{trigger}</div>
+        <div className={cx('bdp', PART.root, 'adp:contents', classNames?.root)}>
+          {trigger}
+        </div>
         <DrawerPrimitive.Root open={open} onOpenChange={onOpenChange}>
           <DrawerPrimitive.Portal>
-            <DrawerPrimitive.Overlay className='fixed inset-0 z-50 bg-black/50' />
+            <DrawerPrimitive.Overlay className='adp:fixed adp:inset-0 adp:z-50 adp:bg-black/50' />
             <DrawerPrimitive.Content
               aria-describedby={undefined}
+              data-surface='drawer'
+              data-phase={phase || undefined}
               className={cx(
-                'bdp fixed inset-x-0 bottom-0 z-50 flex max-h-[92vh] flex-col rounded-t-bdp-lg bg-bdp-card',
+                'bdp adp:fixed adp:inset-x-0 adp:bottom-0 adp:z-50 adp:flex adp:max-h-[92vh] adp:flex-col adp:rounded-t-bdp-lg adp:bg-bdp-card',
+                PART.drawer,
                 contentClassName,
+                classNames?.drawer,
               )}
             >
-              <DrawerPrimitive.Title className='sr-only'>
+              <DrawerPrimitive.Title className='adp:sr-only'>
                 Select trip dates
               </DrawerPrimitive.Title>
-              <div className='mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-bdp-border-muted-strong' />
+              <div className='adp:mx-auto adp:mt-2 adp:h-1.5 adp:w-10 adp:shrink-0 adp:rounded-full adp:bg-bdp-border-muted-strong' />
               {children}
             </DrawerPrimitive.Content>
           </DrawerPrimitive.Portal>
@@ -63,7 +75,7 @@ export function PickerShell({
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <PopoverPrimitive.Anchor asChild>
-        <div ref={anchorRef} className='bdp'>
+        <div ref={anchorRef} className={cx('bdp', PART.root, classNames?.root)}>
           {trigger}
         </div>
       </PopoverPrimitive.Anchor>
@@ -81,13 +93,17 @@ export function PickerShell({
               e.preventDefault()
             }
           }}
+          data-surface='popover'
+          data-phase={phase || undefined}
           className={cx(
-            'bdp z-50 rounded-bdp-lg border-bdp-border-muted bg-bdp-card shadow-bdp-elevated outline-none',
+            'bdp adp:z-50 adp:rounded-bdp-lg adp:border-bdp-border-muted adp:bg-bdp-card adp:shadow-bdp-elevated adp:outline-none',
+            PART.popover,
             // Viewport-overflow fallback: scrolls only when the popover is
             // taller than the space Radix has. bdp-scroll keeps the bar thin.
-            'bdp-scroll max-h-[var(--radix-popover-content-available-height)] overflow-y-auto',
-            'data-[state=open]:animate-bdp-pop-in',
+            'adp:scrollbar adp:max-h-[var(--radix-popover-content-available-height)] adp:overflow-y-auto',
+            'adp:data-[state=open]:animate-bdp-pop-in',
             contentClassName,
+            classNames?.popover,
           )}
         >
           {children}

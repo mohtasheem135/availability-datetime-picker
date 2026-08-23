@@ -32,6 +32,7 @@ import {
 import { formatZoneAbbreviation, resolveTimeZone } from '../core/zoned-day'
 import { BookingValue, useBookingPicker } from '../react/use-booking-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
+import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
 import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
@@ -127,6 +128,11 @@ export interface DateTimeRangePickerBaseProps<
   /** One calendar month below this width. Default 1024. */
   tabletBreakpointPx?: number
   className?: string
+  /**
+   * Per-part class overrides. Tailwind utilities passed here need the `!`
+   * modifier to win — see docs/styling-api.md.
+   */
+  classNames?: PickerClassNames
 }
 
 export type DateTimeRangePickerProps<
@@ -143,9 +149,7 @@ function formatDuration(ms: number): string {
   return parts.join(', ') || 'Less than an hour'
 }
 
-export function DateTimeRangePicker<
-  F extends InstantValueFormat = 'epoch-ms',
->({
+export function DateTimeRangePicker<F extends InstantValueFormat = 'epoch-ms'>({
   blocks,
   timeZone: timeZoneProp,
   value,
@@ -166,14 +170,19 @@ export function DateTimeRangePicker<
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
+  classNames: classNamesProp,
 }: DateTimeRangePickerProps<F>) {
+  // Identity-stabilized before it reaches RangeCalendar — an inline object
+  // literal would otherwise remount every day cell on each render.
+  const classNames = useStableClassNames(classNamesProp)
   const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
 
   // Internals always run on epoch ms; the codec sits at the boundary.
   const instantValue: BookingValue = {
-    pickup: value.pickup !== null ? decodeInstant(value.pickup, valueFormat) : null,
+    pickup:
+      value.pickup !== null ? decodeInstant(value.pickup, valueFormat) : null,
     ret: value.ret !== null ? decodeInstant(value.ret, valueFormat) : null,
   }
 
@@ -191,7 +200,9 @@ export function DateTimeRangePicker<
       onChange(
         {
           pickup:
-            next.pickup !== null ? encodeInstant(next.pickup, valueFormat) : null,
+            next.pickup !== null
+              ? encodeInstant(next.pickup, valueFormat)
+              : null,
           ret: next.ret !== null ? encodeInstant(next.ret, valueFormat) : null,
         },
         meta,
@@ -321,14 +332,15 @@ export function DateTimeRangePicker<
         onOpenField={openOn}
         labels={labels}
         className={className}
+        classNames={classNames}
       />
     ) : (
-      <div className='flex flex-col gap-1'>
+      <div className='adp:flex adp:flex-col adp:gap-1'>
         <div
           className={cx(
             layout === 'column'
-              ? 'flex flex-col gap-2'
-              : 'grid grid-cols-2 gap-2',
+              ? 'adp:flex adp:flex-col adp:gap-2'
+              : 'adp:grid adp:grid-cols-2 adp:gap-2',
             className,
           )}
         >
@@ -342,6 +354,8 @@ export function DateTimeRangePicker<
             disabled={disabled}
             disabledReason={disabledReason}
             onClick={() => openOn('pickup')}
+            field='pickup'
+            classNames={classNames}
           />
           <TriggerField
             label={labels?.return ?? 'Return'}
@@ -353,10 +367,14 @@ export function DateTimeRangePicker<
             disabled={disabled}
             disabledReason={disabledReason}
             onClick={() => openOn('return')}
+            field='return'
+            classNames={classNames}
           />
         </div>
         {disabled && disabledReason && (
-          <p className='text-xs text-bdp-muted-foreground'>{disabledReason}</p>
+          <p className='adp:text-xs adp:text-bdp-muted-foreground'>
+            {disabledReason}
+          </p>
         )}
       </div>
     )
@@ -368,6 +386,7 @@ export function DateTimeRangePicker<
           info={blockedInfo}
           timeZone={timeZone}
           onDismiss={() => setBlockedInfo(null)}
+          className={classNames?.hint}
         />
       )}
       {invalid && suggestion && (
@@ -375,35 +394,56 @@ export function DateTimeRangePicker<
           suggestion={suggestion}
           timeZone={timeZone}
           onApply={picker.applySuggestion}
+          classNames={classNames}
         />
       )}
     </>
   )
 
   const footer = showFooter ? (
-    <div className='flex items-center justify-between gap-3 bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
-      <div className='min-w-0'>
-        <p className='truncate text-xs font-semibold text-bdp-foreground'>
+    <div
+      className={cx(
+        PART.footer,
+        'adp:flex adp:items-center adp:justify-between adp:gap-3 adp:bw-hairline-t adp:border-bdp-border-muted adp:px-4 adp:py-3',
+        classNames?.footer,
+      )}
+    >
+      <div className='adp:min-w-0'>
+        <p
+          className={cx(
+            PART.footerSummary,
+            'adp:truncate adp:text-xs adp:font-semibold adp:text-bdp-foreground',
+            classNames?.footerSummary,
+          )}
+        >
           {phaseText}
         </p>
         {zoneNote && (
-          <p className='truncate text-[10px] text-bdp-muted-foreground'>
+          <p className='adp:truncate adp:text-[10px] adp:text-bdp-muted-foreground'>
             {zoneNote}
           </p>
         )}
       </div>
-      <div className='flex shrink-0 items-center gap-2'>
+      <div className='adp:flex adp:shrink-0 adp:items-center adp:gap-2'>
         <button
           type='button'
           onClick={picker.clear}
-          className='rounded-bdp-sm px-3 py-1.5 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
+          className={cx(
+            PART.clearButton,
+            'adp:rounded-bdp-sm adp:px-3 adp:py-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
+            classNames?.clearButton,
+          )}
         >
           Clear
         </button>
         <button
           type='button'
           onClick={() => handleOpenChange(false)}
-          className='rounded-bdp-sm bg-bdp-primary px-4 py-1.5 text-xs font-bold text-white hover:bg-bdp-primary-dark'
+          className={cx(
+            PART.doneButton,
+            'adp:rounded-bdp-sm adp:bg-bdp-primary adp:px-4 adp:py-1.5 adp:text-xs adp:font-bold adp:text-white adp:hover:bg-bdp-primary-dark',
+            classNames?.doneButton,
+          )}
         >
           Done
         </button>
@@ -412,8 +452,8 @@ export function DateTimeRangePicker<
   ) : null
 
   const slotsPanel = activeSlots && (
-    <div className={cx(isMobile || isNarrow ? '' : 'w-44 shrink-0')}>
-      <p className='mb-1.5 text-xs font-semibold text-bdp-muted-foreground'>
+    <div className={cx(isMobile || isNarrow ? '' : 'adp:w-44 adp:shrink-0')}>
+      <p className='adp:mb-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground'>
         {slotsField === 'pickup' ? 'Pickup time' : 'Return time'}
       </p>
       <TimeSlotList
@@ -427,7 +467,8 @@ export function DateTimeRangePicker<
         }
         showHints={showSlotHints}
         hintLabels={slotHintLabels}
-        className={isMobile ? 'max-h-48' : undefined}
+        className={isMobile ? 'adp:max-h-48' : undefined}
+        classNames={classNames}
       />
     </div>
   )
@@ -438,16 +479,24 @@ export function DateTimeRangePicker<
       onOpenChange={handleOpenChange}
       isMobile={isMobile}
       trigger={trigger}
-      contentClassName={isMobile ? undefined : 'p-4'}
+      contentClassName={isMobile ? undefined : 'adp:p-4'}
+      classNames={classNames}
+      phase={picker.phase}
     >
       {isMobile ? (
         <>
-          <div className='px-4 pb-2 pt-3'>
-            <p className='text-sm font-bold text-bdp-foreground'>{phaseText}</p>
+          <div className='adp:px-4 adp:pb-2 adp:pt-3'>
+            <p className='adp:text-sm adp:font-bold adp:text-bdp-foreground'>
+              {phaseText}
+            </p>
           </div>
-          <div className='flex-1 overflow-y-auto px-4 pb-2'>
-            <RangeCalendar adapter={calendarAdapter} numberOfMonths={1} />
-            <div className='mt-3 flex flex-col gap-2'>
+          <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-2'>
+            <RangeCalendar
+              adapter={calendarAdapter}
+              numberOfMonths={1}
+              classNames={classNames}
+            />
+            <div className='adp:mt-3 adp:flex adp:flex-col adp:gap-2'>
               {notices}
               {slotsPanel}
             </div>
@@ -455,11 +504,12 @@ export function DateTimeRangePicker<
           {footer}
         </>
       ) : (
-        <div className='flex flex-col gap-3'>
-          <div className={cx('flex gap-5', isNarrow && 'flex-col')}>
+        <div className='adp:flex adp:flex-col adp:gap-3'>
+          <div className={cx('adp:flex adp:gap-5', isNarrow && 'adp:flex-col')}>
             <RangeCalendar
               adapter={calendarAdapter}
               numberOfMonths={isNarrow ? 1 : 2}
+              classNames={classNames}
             />
             {slotsPanel}
           </div>

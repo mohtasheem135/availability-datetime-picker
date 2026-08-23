@@ -1,6 +1,6 @@
 # Design decisions and invariants
 
-The *why* behind the architecture. Anything listed as an **invariant** here
+The _why_ behind the architecture. Anything listed as an **invariant** here
 should survive refactors; changing one is a product/API decision, not a
 cleanup.
 
@@ -28,7 +28,7 @@ helper) — extend the engine instead.
 epoch milliseconds end to end; blocked periods arrive as exact instants;
 selections leave as exact instants. The `timeZone` prop is **display-only**:
 it decides where calendar days begin/end and how labels read. Because
-availability math runs on instants, the display zone can never change *what*
+availability math runs on instants, the display zone can never change _what_
 is blocked — only how it reads.
 
 The engine is fully zone-parameterized, so the consumer chooses the display
@@ -59,7 +59,7 @@ the case-21 tests; if a backend means "blocked through the end day", the
 
 ## 5. Zone-anchored days, zone-free math
 
-A calendar day is midnight-to-midnight *in the display zone* — 23 real
+A calendar day is midnight-to-midnight _in the display zone_ — 23 real
 hours on spring-forward, 25 on fall-back. Trip duration is always real
 elapsed time. Slot enumeration steps real time (46/50 slots on DST days)
 rather than wall-clock arithmetic. Nothing adds fixed 24 h offsets to
@@ -74,9 +74,9 @@ would under-block — the one failure mode a booking UI must not have.
 
 ## 7. Blocked days stay clickable
 
-Calendar days that can't serve the active field are *visually* disabled and
+Calendar days that can't serve the active field are _visually_ disabled and
 `aria-disabled`, but not react-day-picker `disabled`: a tap runs
-`onBlockedAttempt` and shows *why* (block label + release instant). The
+`onBlockedAttempt` and shows _why_ (block label + release instant). The
 state machine guarantees the tap can't select. Only `past` days get
 `pointer-events-none` (nothing to explain).
 
@@ -88,7 +88,29 @@ UI on the exact state machines the styled components use. In the origin app
 this was also a documented exception to its "all hooks in `hooks/`" rule —
 package purity (NPM-liftability) outranked the app convention.
 
-## 9. Styling: compiled Tailwind, namespaced tokens, scoped reset
+## 9. Styling: compiled Tailwind, prefixed utilities, unlayered, scoped reset
+
+_How this was learned the hard way:
+[postmortems/2026-07-cascade-layer.md](./postmortems/2026-07-cascade-layer.md)._
+
+**Invariant: the shipped stylesheet's correctness must not depend on the
+consumer's import order.** Utilities ship **unlayered** (so they outrank any
+consumer preflight, whatever order the sheets load in) and **prefixed `adp:`**
+(so nothing they ship can match an element outside the picker). Neither half
+works without the other — unlayering bare `.flex` / `.container` would let the
+package restyle the host app; prefixing while layered leaves the original bug in
+place.
+
+This was originally a layered design, and it shipped broken in 1.0.0: a consumer
+importing the package CSS before their own Tailwind pushed `bdp.*` below their
+`base` layer, and their preflight blanked the selected day. The layer choice had
+never been written down as a decision, which is part of why it survived review —
+hence this entry. Full reasoning, including why the prefix is `adp` and not
+`bdp`, is in
+[styling-and-theming.md](./styling-and-theming.md#the-cascade-contract).
+
+The element reset stays layered on purpose: `.bdp button` (0,1,1) outranks
+`.adp\:px-3` (0,1,0), so unlayering it would let the reset beat the utilities.
 
 Decision chain (details in
 [styling-and-theming.md](./styling-and-theming.md)):
@@ -102,6 +124,49 @@ Decision chain (details in
 - No preflight; a minimal element reset scoped under `.bdp` roots → never
   restyle consumer elements. Every portalled surface must carry `.bdp`.
 - Theming is `:root`-level because portals escape wrapper scoping.
+
+## 9b. The styling API: tokens, hook classes, `classNames`
+
+Three handles, layered so a consumer reaches for the cheapest one that works
+(full reference: [styling-api.md](./styling-api.md)). Two invariants behind it:
+
+- **Hook classes are structural, state is `data-*`.** `bdp-day` +
+  `data-status='blocked'` gives the consumer a `(0,2,0)` selector, which is the
+  specificity they need to beat our unlayered `(0,1,0)` utilities. Baking state
+  into the class name (`bdp-day-blocked`) would leave them stuck at `(0,1,0)`
+  and back to fighting stylesheet order. Do not "simplify" it that way.
+- **`classNames` identity is stabilized by the package.** react-day-picker lists
+  `props.classNames` and `props.components` in the `useMemo` that builds its
+  `DateLib`, so a new object identity remounts every day cell and drops keyboard
+  focus. Consumers write inline object literals; expecting them to `useMemo` is
+  a trap that fails silently and intermittently. `useStableClassNames` shallow-
+  compares (every value is a string, so it is exact) and the calendar's
+  container parts are merged in a `useMemo` keyed on the three strings involved.
+  `DAY_PICKER_COMPONENTS` and `DAY_PICKER_CLASS_NAMES` must stay module-scope
+  constants.
+
+## 9c. No ambient Node globals in the library projects
+
+`tsconfig.json` sets `types: []`; `tsconfig.node.json` (`src/cli`,
+`vitest.config.ts`) is the only project where Node globals resolve.
+
+This is not tidiness. `core`/`react`/`ui` ship to browsers, and before the split
+`process.env` inside `src/core` typechecked clean — `@types/node` arrives
+transitively through vitest, so Node globals were ambient across `src/` by
+accident. `vitest.config.ts` specifically has to live in the Node project: its
+type graph carries a `/// <reference types="node" />`, which makes Node globals
+ambient for whichever project includes it regardless of `types`.
+
+## 9d. The `init` CLI has zero dependencies
+
+`src/cli/` uses `node:` builtins and relative imports only, enforced by
+[check-cli.mjs](../scripts/check-cli.mjs). `npx availability-datetime-picker`
+should print a prompt immediately; importing anything from the library layers
+would make npx resolve React, Radix, vaul and react-day-picker first.
+
+The guard also _executes_ `--help` on every build. Shebang and mode bits can all
+be correct while the program still throws on startup, and npm links the `bin`
+regardless — so without running it, the break would only ever surface for a user.
 
 ## 10. UI micro-decisions worth preserving
 

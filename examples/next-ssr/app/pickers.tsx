@@ -3,9 +3,9 @@
 import { useState } from 'react'
 
 import {
-  BookingDateTimePicker,
   BookingValue,
   DateOnlyRangePicker,
+  DateTimeRangePicker,
   DayRangeValue,
   Instant,
   SingleDatePicker,
@@ -22,7 +22,7 @@ export function Pickers() {
 
   return (
     <div style={{ display: 'grid', gap: 24 }}>
-      <BookingDateTimePicker
+      <DateTimeRangePicker
         blocks={[]}
         timeZone={ZONE}
         value={range}

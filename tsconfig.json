@@ -11,7 +11,14 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
+    // No ambient @types. The library layers (core/react/ui) ship to browsers,
+    // so Node globals must not resolve here — `process.env` in src/core would
+    // otherwise typecheck clean and break at runtime. @types/node arrives
+    // transitively via vitest, so without this it IS ambient by accident.
+    // Code that runs in Node opts in deliberately: see tsconfig.node.json.
+    "types": [],
     "noEmit": true
   },
-  "include": ["src", "scripts", "vitest.config.ts"]
+  "include": ["src", "scripts"],
+  "exclude": ["src/cli"]
 }

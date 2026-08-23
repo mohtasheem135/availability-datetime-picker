@@ -22,7 +22,13 @@ verdict all derive from one pure engine, so they can never disagree.
 
 ```bash
 npm install availability-datetime-picker
+npx availability-datetime-picker init     # optional: wires up the stylesheet
 ```
+
+`init` detects Next.js (App Router or Pages) or Vite, shows you the exact line
+it wants to add and where, and asks before writing. It is idempotent, supports
+`--dry-run` and `--yes`, and has zero dependencies of its own. Everything it
+does is a one-line edit you can equally make by hand.
 
 Requirements: React 18 or 19. The package is **ESM-only** and ships
 `'use client'` directives per file — it works out of the box in Next.js
@@ -32,10 +38,7 @@ Requirements: React 18 or 19. The package is **ESM-only** and ships
 
 ```tsx
 import { useState } from 'react'
-import {
-  DateTimeRangePicker,
-  BookingValue,
-} from 'availability-datetime-picker'
+import { DateTimeRangePicker, BookingValue } from 'availability-datetime-picker'
 import 'availability-datetime-picker/styles.css'
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -69,7 +72,7 @@ export function TripDates() {
 
 | You need                                                | Component                                     | Value type                                |
 | ------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- |
-| Trip range with pickup/return times, availability-aware | `DateTimeRangePicker`                       | `BookingValue { pickup, ret }` — epoch ms |
+| Trip range with pickup/return times, availability-aware | `DateTimeRangePicker`                         | `BookingValue { pickup, ret }` — epoch ms |
 | One date + one time, 30-min slots                       | `SingleDateTimePicker` (precision `'slots'`)  | `Instant \| null` — epoch ms              |
 | One date + exact-minute time                            | `SingleDateTimePicker` (precision `'minute'`) | `Instant \| null` — epoch ms              |
 | One date, no time                                       | `SingleDatePicker`                            | `DayKey \| null` — `'yyyy-MM-dd'` string  |
@@ -88,10 +91,12 @@ Import the stylesheet once:
 import 'availability-datetime-picker/styles.css'
 ```
 
-The sheet is **safe to drop into any app**: no global resets (a minimal
-element reset is scoped to package-rendered roots), all rules live in
-low-priority `bdp.*` cascade layers, and every custom token is namespaced —
-it coexists with no CSS framework, Tailwind v3, or Tailwind v4.
+The sheet is **safe to drop into any app, in any import order**: no global
+resets (a minimal element reset is scoped to package-rendered roots), every
+utility ships prefixed (`.adp\:flex`, never a bare `.flex`) so nothing can
+restyle your elements, and utilities ship unlayered so your CSS framework's
+preflight can never break the picker. It coexists with no CSS framework,
+Tailwind v3, or Tailwind v4.
 
 Retheme at runtime by setting `--bdp-*` custom properties on `:root`
 (the picker portals its popover/drawer to `<body>`, so set them at the
@@ -108,6 +113,29 @@ root, not on a wrapper):
 
 Full token list (colors, radius scale, shadow, border widths) in
 [docs/usage.md#theming](./docs/usage.md#theming).
+
+Beyond tokens, every part carries a `bdp-*` hook class and publishes its state
+as `data-*`, and all four components accept a `classNames` part map:
+
+```css
+/* plain CSS — no props, no build step */
+.bdp-day[data-status='blocked'] {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 4px,
+    rgb(0 0 0 / 0.06) 4px 8px
+  );
+}
+```
+
+```jsx
+<DateTimeRangePicker classNames={{ daySelected: '!bg-fuchsia-600' }} />
+```
+
+Tailwind utilities passed through `classNames` need the `!` modifier — the
+package's utilities are unlayered, so a layered utility of yours cannot outrank
+them. Full part list, `data-*` inventory and the specificity rules:
+[docs/styling-api.md](./docs/styling-api.md).
 
 ## Server-side validation
 

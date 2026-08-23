@@ -9,6 +9,7 @@ import * as React from 'react'
 
 import { DayKey, Instant } from '../core/types'
 import { wallTimeParts, wallTimeToInstant } from '../core/zoned-day'
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 import { ClockIcon } from './icons'
 
@@ -19,14 +20,15 @@ interface MinuteTimeFieldProps {
   timeZone: string
   onChange: (instant: Instant) => void
   className?: string
+  classNames?: PickerClassNames
 }
 
 const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 const MINUTES = Array.from({ length: 60 }, (_, i) => i)
 
 const selectClass = cx(
-  'h-9 rounded-bdp-sm border bdp-bw-hairline border-bdp-border-muted bg-bdp-card px-2 font-mono text-sm text-bdp-foreground',
-  'focus:border-bdp-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+  'adp:h-9 adp:rounded-bdp-sm adp:border adp:bw-hairline adp:border-bdp-border-muted adp:bg-bdp-card adp:px-2 adp:font-mono adp:text-sm adp:text-bdp-foreground',
+  'adp:focus:border-bdp-primary adp:focus:outline-none adp:disabled:cursor-not-allowed adp:disabled:opacity-50',
 )
 
 export function MinuteTimeField({
@@ -35,6 +37,7 @@ export function MinuteTimeField({
   timeZone,
   onChange,
   className,
+  classNames,
 }: MinuteTimeFieldProps) {
   // Ids must be instance-scoped: two pickers on one page would otherwise
   // emit duplicate ids and every <label> would bind to whichever mounted
@@ -58,9 +61,20 @@ export function MinuteTimeField({
   const disabled = day === null
 
   return (
-    <div className={cx('flex items-center gap-2', className)}>
-      <ClockIcon size={14} className='shrink-0 text-bdp-muted-foreground' />
-      <label className='sr-only' htmlFor={hourId}>
+    <div
+      data-disabled={disabled || undefined}
+      className={cx(
+        PART.minuteField,
+        'adp:flex adp:items-center adp:gap-2',
+        className,
+        classNames?.minuteField,
+      )}
+    >
+      <ClockIcon
+        size={14}
+        className='adp:shrink-0 adp:text-bdp-muted-foreground'
+      />
+      <label className='adp:sr-only' htmlFor={hourId}>
         Hour
       </label>
       <select
@@ -76,8 +90,8 @@ export function MinuteTimeField({
           </option>
         ))}
       </select>
-      <span className='text-sm text-bdp-muted-foreground'>:</span>
-      <label className='sr-only' htmlFor={minuteId}>
+      <span className='adp:text-sm adp:text-bdp-muted-foreground'>:</span>
+      <label className='adp:sr-only' htmlFor={minuteId}>
         Minute
       </label>
       <select
@@ -96,7 +110,7 @@ export function MinuteTimeField({
       <div
         role='group'
         aria-label='AM or PM'
-        className='flex overflow-hidden rounded-bdp-sm border bdp-bw-hairline border-bdp-border-muted'
+        className='adp:flex adp:overflow-hidden adp:rounded-bdp-sm adp:border adp:bw-hairline adp:border-bdp-border-muted'
       >
         {(['AM', 'PM'] as const).map(period => {
           const selected = period === 'PM' ? isPm : !isPm
@@ -108,10 +122,10 @@ export function MinuteTimeField({
               aria-pressed={selected}
               onClick={() => emit(hour12, minutes, period === 'PM')}
               className={cx(
-                'px-2.5 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50',
+                'adp:px-2.5 adp:py-1.5 adp:text-xs adp:font-semibold adp:disabled:cursor-not-allowed adp:disabled:opacity-50',
                 selected
-                  ? 'bg-bdp-primary text-white'
-                  : 'bg-bdp-card text-bdp-muted-foreground hover:text-bdp-foreground',
+                  ? 'adp:bg-bdp-primary adp:text-white'
+                  : 'adp:bg-bdp-card adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
               )}
             >
               {period}

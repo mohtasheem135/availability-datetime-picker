@@ -18,15 +18,14 @@ import {
 import { dayStart, formatDayLabel, resolveTimeZone } from '../core/zoned-day'
 import { useSingleDateSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
+import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
 import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
 import { PickerShell } from './picker-shell'
 import { TriggerField } from './trigger-field'
 
-export interface SingleDatePickerProps<
-  F extends DayValueFormat = 'day-key',
-> {
+export interface SingleDatePickerProps<F extends DayValueFormat = 'day-key'> {
   /** IANA display zone; omit to use the viewer's browser zone. */
   timeZone?: string
   value: FormattedDay<F> | null
@@ -51,6 +50,11 @@ export interface SingleDatePickerProps<
   showFooter?: boolean
   mobileBreakpointPx?: number
   className?: string
+  /**
+   * Per-part class overrides. Tailwind utilities passed here need the `!`
+   * modifier to win — see docs/styling-api.md.
+   */
+  classNames?: PickerClassNames
 }
 
 export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
@@ -69,7 +73,11 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   showFooter = true,
   mobileBreakpointPx = 768,
   className,
+  classNames: classNamesProp,
 }: SingleDatePickerProps<F>) {
+  // Identity-stabilized before it reaches RangeCalendar — an inline object
+  // literal would otherwise remount every day cell on each render.
+  const classNames = useStableClassNames(classNamesProp)
   const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
@@ -112,7 +120,7 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
   )
 
   const trigger = (
-    <div className={cx('flex flex-col gap-1', className)}>
+    <div className={cx('adp:flex adp:flex-col adp:gap-1', className)}>
       <TriggerField
         label={label}
         instant={dayValue !== null ? dayStart(dayValue, timeZone) : null}
@@ -124,28 +132,49 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
         disabledReason={disabledReason}
         placeholder={placeholder}
         onClick={() => !disabled && setOpen(true)}
+        field='date'
+        classNames={classNames}
       />
-      {error && <p className='text-xs text-bdp-destructive'>{error}</p>}
+      {error && <p className='adp:text-xs adp:text-bdp-destructive'>{error}</p>}
       {disabled && disabledReason && (
-        <p className='text-xs text-bdp-muted-foreground'>{disabledReason}</p>
+        <p className='adp:text-xs adp:text-bdp-muted-foreground'>
+          {disabledReason}
+        </p>
       )}
     </div>
   )
 
   const body = (
     <>
-      <RangeCalendar adapter={calendarAdapter} numberOfMonths={1} />
-      <div className='mt-2 flex flex-col gap-2'>
+      <RangeCalendar
+        adapter={calendarAdapter}
+        numberOfMonths={1}
+        classNames={classNames}
+      />
+      <div className='adp:mt-2 adp:flex adp:flex-col adp:gap-2'>
         {blockedInfo && (
           <DayReasonHint
             info={blockedInfo}
             timeZone={timeZone}
             onDismiss={() => setBlockedInfo(null)}
+            className={classNames?.hint}
           />
         )}
         {showFooter && (
-          <div className='flex items-center justify-between bdp-bw-hairline-t border-bdp-border-muted pt-2'>
-            <p className='text-xs font-semibold text-bdp-foreground'>
+          <div
+            className={cx(
+              PART.footer,
+              'adp:flex adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted adp:pt-2',
+              classNames?.footer,
+            )}
+          >
+            <p
+              className={cx(
+                PART.footerSummary,
+                'adp:text-xs adp:font-semibold adp:text-bdp-foreground',
+                classNames?.footerSummary,
+              )}
+            >
               {dayValue !== null
                 ? formatDayLabel(dayStart(dayValue, timeZone), timeZone)
                 : 'Select a date'}
@@ -156,7 +185,11 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
                 picker.clear()
                 setOpen(false)
               }}
-              className='rounded-bdp-sm px-2 py-1 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
+              className={cx(
+                PART.clearButton,
+                'adp:rounded-bdp-sm adp:px-2 adp:py-1 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
+                classNames?.clearButton,
+              )}
             >
               Clear
             </button>
@@ -172,10 +205,13 @@ export function SingleDatePicker<F extends DayValueFormat = 'day-key'>({
       onOpenChange={setOpen}
       isMobile={isMobile}
       trigger={trigger}
-      contentClassName={isMobile ? undefined : 'p-4'}
+      contentClassName={isMobile ? undefined : 'adp:p-4'}
+      classNames={classNames}
     >
       {isMobile ? (
-        <div className='flex-1 overflow-y-auto px-4 pb-4 pt-3'>{body}</div>
+        <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-4 adp:pt-3'>
+          {body}
+        </div>
       ) : (
         body
       )}

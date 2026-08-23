@@ -57,16 +57,16 @@
 }
 
 /* Border WIDTH ships as its own utility, outside Tailwind's border-*COLOR*
-   namespace, so `bdp-bw-medium border-bdp-border-muted` composes cleanly
+   namespace, so `adp:bw-medium adp:border-bdp-border-muted` composes cleanly
    (and tailwind-merge on the consumer side never drops one of the pair). */
-@utility bdp-bw-hairline {
+@utility bw-hairline {
   border-style: var(--tw-border-style, solid);
   border-width: var(--bdp-border-width-hairline, 1px);
 }
-/* Top-only hairline: footer separators. `border-t bdp-bw-hairline` is wrong
+/* Top-only hairline: footer separators. `adp:border-t adp:bw-hairline` is wrong
    for this — the shorthand width covers all four sides and paints a full
    box around the footer. */
-@utility bdp-bw-hairline-t {
+@utility bw-hairline-t {
   border-top-style: var(--tw-border-style, solid);
   border-top-width: var(--bdp-border-width-hairline, 1px);
 }
@@ -74,11 +74,11 @@
 /* Thin, token-colored scrollbars for internal scrollers (slot list, the
    popover's viewport-overflow fallback) — the stock fat scrollbar reads as
    a layout bug next to the soft geometry. */
-@utility bdp-scroll {
+@utility scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--bdp-border-muted-strong, #d8d0c4) transparent;
 }
-@utility bdp-bw-medium {
+@utility bw-medium {
   border-style: var(--tw-border-style, solid);
   border-width: var(--bdp-border-width-medium, 1.5px);
 }

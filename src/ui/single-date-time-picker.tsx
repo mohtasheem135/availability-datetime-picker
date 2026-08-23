@@ -34,6 +34,7 @@ import {
 import { formatDayTimeLabel, resolveTimeZone } from '../core/zoned-day'
 import { SinglePrecision, useSinglePicker } from '../react/use-single-picker'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
+import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
 import { MinuteTimeField } from './minute-time-field'
@@ -76,6 +77,11 @@ export interface SingleDateTimePickerProps<
   onOpenChange?: (open: boolean) => void
   mobileBreakpointPx?: number
   className?: string
+  /**
+   * Per-part class overrides. Tailwind utilities passed here need the `!`
+   * modifier to win — see docs/styling-api.md.
+   */
+  classNames?: PickerClassNames
 }
 
 export function SingleDateTimePicker<
@@ -100,7 +106,11 @@ export function SingleDateTimePicker<
   onOpenChange,
   mobileBreakpointPx = 768,
   className,
+  classNames: classNamesProp,
 }: SingleDateTimePickerProps<F>) {
+  // Identity-stabilized before it reaches RangeCalendar — an inline object
+  // literal would otherwise remount every day cell on each render.
+  const classNames = useStableClassNames(classNamesProp)
   const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
@@ -177,7 +187,7 @@ export function SingleDateTimePicker<
     verdict !== null && !verdict.ok ? verdict.violations[0]?.message : null
 
   const trigger = (
-    <div className={cx('flex flex-col gap-1', className)}>
+    <div className={cx('adp:flex adp:flex-col adp:gap-1', className)}>
       <TriggerField
         label={label}
         instant={instantValue}
@@ -188,9 +198,13 @@ export function SingleDateTimePicker<
         disabledReason={disabledReason}
         placeholder={placeholder}
         onClick={() => !disabled && !open && handleOpenChange(true)}
+        field='date'
+        classNames={classNames}
       />
       {disabled && disabledReason && (
-        <p className='text-xs text-bdp-muted-foreground'>{disabledReason}</p>
+        <p className='adp:text-xs adp:text-bdp-muted-foreground'>
+          {disabledReason}
+        </p>
       )}
     </div>
   )
@@ -198,7 +212,7 @@ export function SingleDateTimePicker<
   const timePanel =
     precision === 'minute' ? (
       <div>
-        <p className='mb-1.5 text-xs font-semibold text-bdp-muted-foreground'>
+        <p className='adp:mb-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground'>
           Time
         </p>
         <MinuteTimeField
@@ -206,11 +220,12 @@ export function SingleDateTimePicker<
           value={instantValue}
           timeZone={timeZone}
           onChange={picker.setTime}
+          classNames={classNames}
         />
       </div>
     ) : valueDay !== null && slots !== null ? (
-      <div className={cx(!isMobile && 'w-44 shrink-0')}>
-        <p className='mb-1.5 text-xs font-semibold text-bdp-muted-foreground'>
+      <div className={cx(!isMobile && 'adp:w-44 adp:shrink-0')}>
+        <p className='adp:mb-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground'>
           Time
         </p>
         <TimeSlotList
@@ -220,30 +235,51 @@ export function SingleDateTimePicker<
           onSelect={picker.setTime}
           showHints={showSlotHints}
           hintLabels={slotHintLabels}
-          className={isMobile ? 'max-h-48' : undefined}
+          className={isMobile ? 'adp:max-h-48' : undefined}
+          classNames={classNames}
         />
       </div>
     ) : null
 
   const footer = showFooter ? (
-    <div className='flex items-center justify-between gap-3 bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
-      <p className='min-w-0 truncate text-xs font-semibold text-bdp-foreground'>
+    <div
+      className={cx(
+        PART.footer,
+        'adp:flex adp:items-center adp:justify-between adp:gap-3 adp:bw-hairline-t adp:border-bdp-border-muted adp:px-4 adp:py-3',
+        classNames?.footer,
+      )}
+    >
+      <p
+        className={cx(
+          PART.footerSummary,
+          'adp:min-w-0 adp:truncate adp:text-xs adp:font-semibold adp:text-bdp-foreground',
+          classNames?.footerSummary,
+        )}
+      >
         {instantValue !== null
           ? formatDayTimeLabel(instantValue, timeZone)
           : 'Select a date'}
       </p>
-      <div className='flex shrink-0 items-center gap-2'>
+      <div className='adp:flex adp:shrink-0 adp:items-center adp:gap-2'>
         <button
           type='button'
           onClick={picker.clear}
-          className='rounded-bdp-sm px-3 py-1.5 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
+          className={cx(
+            PART.clearButton,
+            'adp:rounded-bdp-sm adp:px-3 adp:py-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
+            classNames?.clearButton,
+          )}
         >
           Clear
         </button>
         <button
           type='button'
           onClick={() => handleOpenChange(false)}
-          className='rounded-bdp-sm bg-bdp-primary px-4 py-1.5 text-xs font-bold text-white hover:bg-bdp-primary-dark'
+          className={cx(
+            PART.doneButton,
+            'adp:rounded-bdp-sm adp:bg-bdp-primary adp:px-4 adp:py-1.5 adp:text-xs adp:font-bold adp:text-white adp:hover:bg-bdp-primary-dark',
+            classNames?.doneButton,
+          )}
         >
           Done
         </button>
@@ -258,10 +294,11 @@ export function SingleDateTimePicker<
           info={blockedInfo}
           timeZone={timeZone}
           onDismiss={() => setBlockedInfo(null)}
+          className={classNames?.hint}
         />
       )}
       {violationText && (
-        <p className='rounded-bdp-sm bg-bdp-red-pale px-3 py-2 text-xs text-bdp-foreground'>
+        <p className='adp:rounded-bdp-sm adp:bg-bdp-red-pale adp:px-3 adp:py-2 adp:text-xs adp:text-bdp-foreground'>
           {violationText}
         </p>
       )}
@@ -274,13 +311,18 @@ export function SingleDateTimePicker<
       onOpenChange={handleOpenChange}
       isMobile={isMobile}
       trigger={trigger}
-      contentClassName={isMobile ? undefined : 'p-4'}
+      contentClassName={isMobile ? undefined : 'adp:p-4'}
+      classNames={classNames}
     >
       {isMobile ? (
         <>
-          <div className='flex-1 overflow-y-auto px-4 pb-2 pt-3'>
-            <RangeCalendar adapter={calendarAdapter} numberOfMonths={1} />
-            <div className='mt-3 flex flex-col gap-2'>
+          <div className='adp:flex-1 adp:overflow-y-auto adp:px-4 adp:pb-2 adp:pt-3'>
+            <RangeCalendar
+              adapter={calendarAdapter}
+              numberOfMonths={1}
+              classNames={classNames}
+            />
+            <div className='adp:mt-3 adp:flex adp:flex-col adp:gap-2'>
               {notices}
               {timePanel}
             </div>
@@ -288,9 +330,13 @@ export function SingleDateTimePicker<
           {footer}
         </>
       ) : (
-        <div className='flex flex-col gap-3'>
-          <div className='flex gap-5'>
-            <RangeCalendar adapter={calendarAdapter} numberOfMonths={1} />
+        <div className='adp:flex adp:flex-col adp:gap-3'>
+          <div className='adp:flex adp:gap-5'>
+            <RangeCalendar
+              adapter={calendarAdapter}
+              numberOfMonths={1}
+              classNames={classNames}
+            />
             {timePanel}
           </div>
           {notices}

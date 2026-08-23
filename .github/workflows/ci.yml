@@ -21,10 +21,20 @@ jobs:
       # build = tsc + stylesheet + 'use client' gate + CSS collision gate
       - run: npm run build
       - run: npx publint
-      - run: npx attw --pack . --exclude-entrypoints ./styles.css
+      # --profile esm-only: the package is ESM-only by design
+      # (docs/limitations.md #9), so attw's CJS + node10 rows are expected and
+      # are declared ignored rather than failing the run. ESM and bundler
+      # resolution are still asserted. Without the profile attw exits 1 on the
+      # "require resolved to ESM" warning and this step can never pass.
+      # The two CSS entrypoints have no TypeScript resolution at all.
+      - run: npx attw --pack . --profile esm-only --exclude-entrypoints ./styles.css ./tailwind.css
       - run: npm run build -w vite-playground
       # Catches lost 'use client' directives / server-import poisoning.
       - run: npm run build -w next-ssr
+      # The ONLY gate that sees the cascade-layer defect class: a Tailwind v4
+      # consumer that declares its own layers and imports our sheet first.
+      # Its build runs scripts/assert-cascade.mjs.
+      - run: npm run build -w tailwind-consumer
 
   test:
     runs-on: ubuntu-latest

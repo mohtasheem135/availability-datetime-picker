@@ -1,0 +1,16 @@
+{
+  // Everything that runs in Node rather than a browser: the `init` CLI and the
+  // vitest config. This is the only project where Node globals resolve.
+  //
+  // vitest.config.ts belongs here for a non-obvious reason: its type graph
+  // carries a `/// <reference types="node" />`, so including it in the library
+  // project makes Node globals ambient across src/ no matter what `types` says
+  // — which is exactly how `process` came to typecheck inside src/core.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"]
+  },
+  "include": ["src/cli", "vitest.config.ts"],
+  "exclude": []
+}

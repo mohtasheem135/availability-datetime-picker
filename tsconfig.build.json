@@ -1,6 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // Emits the library AND the CLI in one pass, so Node types are available
+    // to everything here. That is deliberate: `npm run typecheck` is the gate
+    // that enforces the split (it runs the two projects separately), not this.
+    "types": ["node"],
     "noEmit": false,
     "declaration": true,
     "declarationMap": true,

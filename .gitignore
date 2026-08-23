@@ -3,9 +3,14 @@ dist/
 *.tsbuildinfo
 .DS_Store
 examples/next-ssr/.next/
+examples/tailwind-consumer/.next/
 examples/vite-playground/dist/
 
 availability-datetime-picker-*.tgz
+
+# Baseline captured by scripts/css-snapshot.mjs during a mechanical class
+# rename. Local, throwaway, and regenerated on demand — never committed.
+.css-snapshot.json
 
 # Agent skills installed via `npx skills` (personal; not committed)
 .claude/skills/

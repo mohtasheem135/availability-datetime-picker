@@ -2,15 +2,32 @@
  * Build entry for dist/styles.css (compiled with @tailwindcss/cli).
  *
  * - No preflight: the package must never reset a consumer's page.
- * - Everything lives in named `bdp.*` cascade layers so the shipped sheet
- *   sits at predictable, low priority next to a consumer's own CSS: any
- *   unlayered consumer rule outranks ours by design.
- * - source(none) + explicit @source: only this package's own class usage
+ * - Utilities ship UNLAYERED. Unlayered declarations outrank every cascade
+ *   layer, so a consumer's Tailwind preflight can no longer beat the picker's
+ *   own styling no matter which stylesheet is imported first. Layering them
+ *   made correctness depend on import order, which a package cannot control
+ *   (see docs/design-decisions.md).
+ * - Unlayering is only safe because every utility is prefixed. `prefix(adp)`
+ *   emits `.adp\:flex` rather than `.flex`, so the sheet can never contain a
+ *   bare `.flex` / `.px-3` / `.container` that would restyle a consumer's own
+ *   elements.
+ * - The prefix MUST NOT be `bdp`. Tailwind strips the prefix from any
+ *   `--<prefix>-*` reference inside a theme value and resolves it as one of its
+ *   OWN theme keys, so `prefix(bdp)` reads `var(--bdp-radius-sm, 10px)` as a
+ *   lookup of stock `--radius-sm` (0.25rem) and silently drops the 10px
+ *   fallback. `adp` leaves the public `--bdp-*` theming API untouched.
+ * - `prefix()` belongs on the THEME import: it is a theme-level setting and is
+ *   silently ignored when placed only on the utilities import.
+ * - The element reset stays in `bdp.base` ON PURPOSE. `.bdp button` (0,1,1)
+ *   outranks `.adp\:px-3` (0,1,0) on specificity, so were both unlayered the
+ *   reset would beat the utilities and padding inside the picker would vanish.
+ *   The layer is what guarantees utilities win.
+ * - source(none) + explicit @source below: only this package's own class usage
  *   is compiled in — never the surrounding repo's.
  */
-@layer bdp.base, bdp.theme, bdp.utilities;
-@import 'tailwindcss/theme.css' layer(bdp.theme) source(none);
-@import 'tailwindcss/utilities.css' layer(bdp.utilities) source(none);
+@layer bdp.base, bdp.theme;
+@import 'tailwindcss/theme.css' layer(bdp.theme) source(none) prefix(adp);
+@import 'tailwindcss/utilities.css' source(none) prefix(adp);
 @import './theme.css';
 
 @source '../ui';
@@ -20,7 +37,7 @@
    were designed under, applied ONLY inside package roots (`.bdp` is set on
    every trigger wrapper and portalled surface). Consumers without Tailwind
    get correct rendering; consumers with any preflight see identical rules.
-   Lives in the lowest layer so every utility class outranks it. */
+   Lives in a layer so every (unlayered) utility class outranks it. */
 @layer bdp.base {
   .bdp,
   .bdp *,

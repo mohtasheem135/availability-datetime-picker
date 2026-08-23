@@ -1,14 +1,32 @@
 name: Release
 
+# Tag-driven publish.
+#
+# Why not changesets: this repo has exactly one publishable package, and it is
+# the workspace ROOT. `package.json` declares `workspaces: ["examples/*"]`, so
+# @manypkg reports `rootPackage: (none)` and changesets could only ever see the
+# three example apps — all of which are private and were in its ignore list.
+# `changeset status` failed with "package availability-datetime-picker ... is
+# not in the workspace" for the entire life of the repo, meaning the Version PR
+# it opened could never have versioned or published anything.
+#
+# Fixing that meant either relocating the library into packages/ or dropping
+# the workspaces field (which turns the examples' file: deps into symlinks and
+# resolves a second React). For a single-package repo, a tag is simpler than
+# either. See docs/build-tooling-and-ci.md.
+#
+# To cut a release:
+#   1. bump "version" in package.json and add the section to CHANGELOG.md
+#   2. commit, then:  git tag v1.1.0 && git push origin main --tags
+
 on:
   push:
-    branches: [main]
+    tags: ['v*']
 
 concurrency: release-${{ github.ref }}
 
 permissions:
   contents: write
-  pull-requests: write
   id-token: write # npm provenance / OIDC trusted publishing
 
 jobs:
@@ -22,12 +40,37 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
       - run: npm ci
-      - name: Create release PR or publish
-        uses: changesets/action@v1
-        with:
-          publish: npx changeset publish
+
+      # The tag is the only thing telling us what to publish, so verify it
+      # agrees with package.json before anything is pushed to the registry.
+      # Publishing 1.0.0 from a tag reading v1.1.0 is unrecoverable.
+      - name: Tag must match package.json version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::tag v$TAG does not match package.json version $PKG"
+            exit 1
+          fi
+          echo "releasing $PKG"
+
+      # Full gate set before publishing — same checks as CI, not a subset.
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+      - run: npx publint
+      - run: npx attw --pack . --profile esm-only --exclude-entrypoints ./styles.css ./tailwind.css
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Prefer npm OIDC trusted publishing (configure the repo as a
-          # trusted publisher on npmjs.com); NPM_TOKEN is the fallback.
+          # Prefer npm OIDC trusted publishing (configure the repo as a trusted
+          # publisher on npmjs.com); NPM_TOKEN is the fallback.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-from-tag || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
