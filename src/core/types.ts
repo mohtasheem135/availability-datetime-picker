@@ -37,9 +37,16 @@ export interface AvailabilityBlock {
   label?: string
 }
 
+/**
+ * Something the engine could not take at face value in what it was given.
+ * Mostly malformed blocks, hence the name — but `config-conflict` reports a
+ * self-contradictory `EngineConfig` through the same channel, since the
+ * package never drops bad input silently (design-decisions.md §6).
+ */
 export interface BlockParseIssue {
+  /** The offending block's id, or `null` for issues with no block. */
   id: string | null
-  problem: 'inverted' | 'non-finite' | 'missing-field'
+  problem: 'inverted' | 'non-finite' | 'missing-field' | 'config-conflict'
   raw: unknown
 }
 
@@ -74,6 +81,15 @@ export interface EngineConfig {
   now?: Instant
   /** Minimum trip duration. Default 420 (7 h). */
   minRentalMinutes?: number
+  /**
+   * Maximum trip duration — the distance between the two endpoints, NOT a
+   * calendar bound. `null` (the default) means uncapped.
+   *
+   * Distinct from {@link EngineConfig.maxAdvanceDays}, which caps how far
+   * ahead a trip may be booked. A 30-day cap here means "a trip may not run
+   * longer than 30 days", whichever month it starts in.
+   */
+  maxRentalMinutes?: number | null
   /** Selectable tick size. Default 30. */
   slotIntervalMinutes?: number
   /** Earliest pickup is `now + leadTimeMinutes`. Default 60. */
@@ -115,6 +131,8 @@ export type SlotDisabledReason =
   | 'lead-time'
   | 'blocked'
   | 'min-duration'
+  /** Later than `pickup + maxRentalMinutes`. */
+  | 'max-duration'
   | 'beyond-clamp'
   /** Outside an explicit `EngineConfig.window` bound. */
   | 'outside-window'
@@ -130,6 +148,7 @@ export interface Slot {
 export type ViolationCode =
   | 'OVERLAPS_BLOCKS'
   | 'TOO_SHORT'
+  | 'TOO_LONG'
   | 'START_IN_PAST'
   | 'LEAD_TIME'
   | 'INVERTED'
@@ -164,6 +183,12 @@ export const ENGINE_DEFAULTS = {
    * no 7-hour trip fits before the next blocked period.
    */
   minRentalMinutes: 420,
+  /**
+   * No ceiling on trip length by default — a booking may run to the horizon.
+   * Set a number of minutes to cap it: returns past `pickup + this` are
+   * disabled (`max-duration`) and longer ranges fail with `TOO_LONG`.
+   */
+  maxRentalMinutes: null,
   /**
    * Granularity of selectable times: pickup/return land on :00 / :30
    * wall-clock ticks, and the nearest-window suggestion searches on this
@@ -209,6 +234,7 @@ export function dateOnlyConfig(opts: {
     now: opts.now,
     window: opts.window,
     minRentalMinutes: 0,
+    maxRentalMinutes: null,
     leadTimeMinutes: 0,
     turnaroundMinutes: 0,
   }
@@ -230,6 +256,7 @@ export function singleInstantConfig(opts: {
     window: opts.window,
     slotIntervalMinutes: opts.slotIntervalMinutes,
     minRentalMinutes: 0,
+    maxRentalMinutes: null,
     leadTimeMinutes: 0,
     turnaroundMinutes: 0,
   }

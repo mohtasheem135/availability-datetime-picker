@@ -11,6 +11,8 @@ export interface SuggestContext {
   now: Instant
   horizon: Instant
   minRentalMs: number
+  /** Trip-length cap in ms, or null when uncapped. */
+  maxRentalMs: number | null
   tickMs: number
   earliestPickup: Instant
   /** True when a trip may start at this (grid) instant. */
@@ -28,10 +30,15 @@ export function suggestNearestWindow(
   ctx: SuggestContext,
   desired: BookingWindow,
 ): BookingWindow | null {
-  const desiredDuration = Math.max(
-    ctx.minRentalMs,
-    desired.ret - desired.pickup,
-  )
+  // Never propose a window the caller's own rules would reject. Two ways that
+  // could happen: a cap below the floor admits nothing at all, so the search
+  // has no honest answer and says so; otherwise the cap bounds the desired
+  // duration before the search starts, and the shrink branch below re-applies
+  // it per candidate.
+  if (ctx.maxRentalMs !== null && ctx.maxRentalMs < ctx.minRentalMs) return null
+  const requested = Math.max(ctx.minRentalMs, desired.ret - desired.pickup)
+  const desiredDuration =
+    ctx.maxRentalMs === null ? requested : Math.min(requested, ctx.maxRentalMs)
   const lowerBound = ctx.roundUpToGrid(ctx.earliestPickup)
   const anchor = ctx.roundUpToGrid(Math.max(desired.pickup, ctx.earliestPickup))
 
@@ -40,7 +47,11 @@ export function suggestNearestWindow(
 
   const evaluate = (pickup: Instant): void => {
     if (!ctx.isPickupFree(pickup)) return
-    const clamp = Math.min(ctx.maxCheckout(pickup), ctx.horizon)
+    const blockClamp = Math.min(ctx.maxCheckout(pickup), ctx.horizon)
+    const clamp =
+      ctx.maxRentalMs === null
+        ? blockClamp
+        : Math.min(blockClamp, pickup + ctx.maxRentalMs)
     let ret: Instant
     if (pickup + desiredDuration <= clamp) {
       ret = pickup + desiredDuration

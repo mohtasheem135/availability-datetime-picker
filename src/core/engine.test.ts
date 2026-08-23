@@ -592,3 +592,158 @@ describe('window defaults remain unchanged for booking config', () => {
     }
   })
 })
+
+describe('maximum trip length (maxRentalMinutes)', () => {
+  const DAY_MIN = 24 * 60
+  // Cap of 3 days against the default 7-hour floor. Pickup Tue 10:00 AM, so
+  // the last permissible return is Fri 10:00 AM.
+  const capped = engineWith([], { maxRentalMinutes: 3 * DAY_MIN })
+  const pickup = la(2026, 1, 6, 10, 0)
+
+  it('disables return slots past pickup + the cap, with reason max-duration', () => {
+    const lastDay = capped.returnSlots('2026-01-09', pickup)
+    expect(lastDay.find(s => s.label === '10:00 AM')?.disabled).toBe(false)
+    expect(lastDay.find(s => s.label === '10:30 AM')?.reason).toBe(
+      'max-duration',
+    )
+  })
+
+  it('disables whole return days past the cap', () => {
+    // Thu is reachable, Sat is three-and-a-bit days out — every tick fails.
+    expect(capped.isReturnDayDisabled('2026-01-08', pickup)).toBe(false)
+    expect(capped.isReturnDayDisabled('2026-01-10', pickup)).toBe(true)
+  })
+
+  it('validateRange reports TOO_LONG, ordered after TOO_SHORT', () => {
+    const v = capped.validateRange(pickup, la(2026, 1, 20, 10, 0))
+    expect(v.ok).toBe(false)
+    if (!v.ok) {
+      expect(v.violations.map(x => x.code)).toEqual(['TOO_LONG'])
+      expect(v.violations[0].message).toBe('Trips can be at most 3 days long.')
+    }
+  })
+
+  it('accepts a range exactly at the cap (inclusive bound)', () => {
+    expect(capped.validateRange(pickup, la(2026, 1, 9, 10, 0)).ok).toBe(true)
+  })
+
+  it('maxValidReturn is the cap, floored to the slot grid', () => {
+    expect(capped.maxValidReturn(pickup)).toBe(la(2026, 1, 9, 10, 0))
+    // An off-grid pickup must floor DOWN, never up past the bound.
+    const offGrid = la(2026, 1, 6, 10, 17)
+    const latest = capped.maxValidReturn(offGrid)
+    expect(latest).toBeLessThanOrEqual(offGrid + 3 * DAY_MIN * 60_000)
+    expect(latest).toBe(la(2026, 1, 9, 10, 0))
+  })
+
+  it('maxValidReturn still yields to a nearer block', () => {
+    const withBlock = engineWith(
+      [block('b1', la(2026, 1, 7, 12, 0), la(2026, 1, 8, 12, 0))],
+      { maxRentalMinutes: 30 * DAY_MIN },
+    )
+    // The block starts long before the 30-day cap, so it binds instead.
+    expect(withBlock.maxValidReturn(pickup)).toBe(la(2026, 1, 7, 12, 0))
+  })
+
+  it('reports the tighter bound when a block and the cap both apply', () => {
+    const withBlock = engineWith(
+      [block('b1', la(2026, 1, 20, 12, 0), la(2026, 1, 21, 12, 0))],
+      { maxRentalMinutes: 3 * DAY_MIN },
+    )
+    // Sat is past the 3-day cap but well before the block: max-duration wins.
+    const slots = withBlock.returnSlots('2026-01-10', pickup)
+    expect(slots.find(s => s.label === '10:00 AM')?.reason).toBe('max-duration')
+  })
+
+  it('defaultRange never proposes a trip longer than the cap', () => {
+    // Ask for 10 days against a 2-day cap.
+    const eng = engineWith([], { maxRentalMinutes: 2 * DAY_MIN })
+    const range = eng.defaultRange(10 * DAY_MIN)
+    expect(range).not.toBeNull()
+    if (range) {
+      expect(range.ret - range.pickup).toBeLessThanOrEqual(2 * DAY_MIN * 60_000)
+      expect(eng.validateRange(range.pickup, range.ret).ok).toBe(true)
+    }
+  })
+
+  it('suggestNearestWindow never proposes a trip longer than the cap', () => {
+    const eng = engineWith([], { maxRentalMinutes: 2 * DAY_MIN })
+    const suggestion = eng.suggestNearestWindow({
+      pickup,
+      ret: la(2026, 1, 20, 10, 0), // 14 days — far over
+    })
+    expect(suggestion).not.toBeNull()
+    if (suggestion) {
+      expect(suggestion.ret - suggestion.pickup).toBeLessThanOrEqual(
+        2 * DAY_MIN * 60_000,
+      )
+      expect(eng.validateRange(suggestion.pickup, suggestion.ret).ok).toBe(true)
+    }
+  })
+
+  it('reports a cap below the floor as a config-conflict issue', () => {
+    const conflicted = engineWith([], {
+      minRentalMinutes: 420,
+      maxRentalMinutes: 60,
+    })
+    const conflict = conflicted.issues.find(
+      i => i.problem === 'config-conflict',
+    )
+    expect(conflict).toBeDefined()
+    expect(conflict?.raw).toEqual({
+      minRentalMinutes: 420,
+      maxRentalMinutes: 60,
+    })
+    // Both bounds still honoured literally — nothing is silently dropped.
+    const v = conflicted.validateRange(pickup, la(2026, 1, 6, 13, 0))
+    expect(v.ok).toBe(false)
+    if (!v.ok) {
+      expect(v.violations.map(x => x.code)).toEqual(['TOO_SHORT', 'TOO_LONG'])
+    }
+  })
+
+  it('proposes nothing when the two bounds contradict each other', () => {
+    const conflicted = engineWith([], {
+      minRentalMinutes: 420, // 7 h floor
+      maxRentalMinutes: 120, // 2 h cap — no window satisfies both
+    })
+    // Both proposal paths used to clamp the duration to the cap and hand back
+    // a 2-hour window, which this same engine then rejected as TOO_SHORT — a
+    // proposal its own validator refused. No valid window exists here, so the
+    // only honest answer is none.
+    expect(conflicted.defaultRange()).toBeNull()
+    expect(
+      conflicted.suggestNearestWindow({
+        pickup,
+        ret: la(2026, 1, 8, 10, 0),
+      }),
+    ).toBeNull()
+  })
+
+  it('still proposes a self-consistent window when the bounds agree', () => {
+    // The guard above must not fire on an ordinary capped config: whatever
+    // these return has to survive the validator that rejected the conflicted
+    // pair. This is what keeps the null case from being a blanket opt-out.
+    const range = capped.defaultRange()
+    expect(range).not.toBeNull()
+    if (range) {
+      expect(capped.validateRange(range.pickup, range.ret).ok).toBe(true)
+    }
+    const near = capped.suggestNearestWindow({
+      pickup,
+      ret: la(2026, 1, 20, 10, 0),
+    })
+    expect(near).not.toBeNull()
+    if (near) {
+      expect(capped.validateRange(near.pickup, near.ret).ok).toBe(true)
+    }
+  })
+
+  it('is a no-op when left uncapped', () => {
+    const uncapped = engineWith([])
+    expect(uncapped.config.maxRentalMinutes).toBeNull()
+    expect(uncapped.isReturnDayDisabled('2026-06-01', pickup)).toBe(false)
+    expect(uncapped.validateRange(pickup, la(2026, 6, 1, 10, 0)).ok).toBe(true)
+    expect(uncapped.maxValidReturn(pickup)).toBe(uncapped.horizon)
+  })
+})

@@ -79,6 +79,59 @@ the build's CSS-collision guard enforces it.
 ## 8. Responsive by shell, not by component
 
 Components never media-query themselves. The `PickerShell` decides popover
-(≥ `mobileBreakpointPx`) vs bottom-sheet drawer, and `tabletBreakpointPx`
-decides two months vs one. Content adapts by composition (stacked sections
-on mobile), keeping one source of truth for breakpoints.
+(≥ `mobileBreakpointPx`) vs bottom-sheet, `tabletBreakpointPx` decides two
+months vs one, and the shell also decides **how many steps** the mobile flow
+has. Content adapts by composition, keeping one source of truth for
+breakpoints.
+
+Sizing follows the same rule. The sheet carries `touch-density`, which sets
+`--bdp-control-size` to 44px; the calendar and the slot list read that
+property. Neither knows it is on a phone.
+
+## 9. Mobile is a sequence of sheets
+
+One job per sheet, and five rules that are not negotiable. Every one of them
+exists because its absence was measured as a defect — see
+[design-decisions.md](./design-decisions.md).
+
+- **One scroll region per sheet.** This is the rule the others hang off. Two
+  nested scrollers inside one draggable sheet let a downward swipe dismiss it
+  and discard the selection. It is why the time list gets its own sheet
+  rather than a section under the calendar, and why merging them back is a
+  regression, not a simplification.
+- **Height is declared, never derived.** A sheet sized to its content jumped
+  ~190px the moment a date was picked. `'sheet'` is 85dvh, `'full'` is
+  100dvh — and `dvh`, never `vh`, so a collapsing mobile URL bar cannot push
+  the footer under the browser chrome.
+- **44px minimum hit area** (WCAG 2.5.5, iOS HIG). The month grid is
+  `w-full table-fixed` so seven columns clear it even at 320px.
+- **One gutter, shared by every band.** Header, summary, calendar, slot list,
+  prose and footer are all inset by `sheet-gutter`. Giving the calendar its
+  own narrower inset so the cells could stay 44px was the wrong trade: the
+  grid then started 12px left of the summary above it and read as overflowing
+  its container. The utility resolves the conflict instead of picking a side —
+  `min(16px, (100% - 7 * --bdp-control-size) / 2)`, so the gutter is the full
+  16px on every phone from 344px up and only collapses (to 6px at 320px) when
+  the alternative is a sub-44px cell. Percentages in `padding-inline` resolve
+  against the containing block, so no band measures anything or media-queries
+  itself — §8 again.
+- **Open where the user can act.** A month grid starts on the 1st, so opening
+  the calendar on the 23rd front-loads three rows of past days — measured at
+  22 dead cells, enough to push today off a 320px screen before the user has
+  done anything. The list scrolls to the first day that can actually be
+  picked, or to an existing selection when there is one.
+- **Chrome that repeats is chrome that is wrong.** The weekday row is pinned
+  once above the scroll region rather than rendered inside every month grid:
+  seven labels that appear twice on one screen, and scroll away as soon as
+  you flick, are worse than useless.
+- **The header names the step; the footer keeps the summary.** Never both.
+- **The header carries what the sheet hides.** A sheet covers the trigger
+  fields, so anything they offered has to reappear in it: the summary bar
+  re-targets endpoints and opens a time directly. Any surface that covers a
+  control owes back a way to reach it. Note the limit — this is about
+  restoring what the sheet took away, not about handing the viewer new
+  controls. Sheet height was never on the triggers, so it is the
+  integrator's, set by `mobile.fullScreen`.
+- **The sheet reserves the home-indicator inset**, not the footer inside it.
+  `safe-bottom` is a plain `padding-bottom`, so on a footer it silently
+  overrode `py-*` — desktop included.

@@ -17,10 +17,19 @@ import {
 import { dayStart, resolveTimeZone } from '../core/zoned-day'
 import { DayRangeValue, useDateRangeSelect } from '../react/use-date-select'
 import { useIsBelowBreakpoint } from '../react/use-media-breakpoint'
+import { PART, PickerClassNames, useStableClassNames } from './class-names'
 import { cx } from './cx'
 import { DayReasonHint } from './day-reason-hint'
-import { CalendarPickerAdapter, RangeCalendar } from './range-calendar'
-import { PickerShell } from './picker-shell'
+import {
+  CalendarPickerAdapter,
+  CalendarWeekdayHeader,
+  RangeCalendar,
+} from './range-calendar'
+import {
+  MobileDatePresentation,
+  PickerShell,
+  resolveSheetPresentation,
+} from './picker-shell'
 import { TriggerField } from './trigger-field'
 
 /** `DayRangeValue` in the consumer's wire format. */
@@ -50,9 +59,16 @@ export interface DateOnlyRangePickerProps<
   disabledReason?: string
   /** Footer bar (range summary + Clear + Done). Default true. */
   showFooter?: boolean
+  /** Mobile sheet presentation — see `MobileDatePresentation`. */
+  mobile?: MobileDatePresentation
   mobileBreakpointPx?: number
   tabletBreakpointPx?: number
   className?: string
+  /**
+   * Per-part class overrides. Tailwind utilities passed here need the `!`
+   * modifier to win — see docs/styling-api.md.
+   */
+  classNames?: PickerClassNames
 }
 
 export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
@@ -67,10 +83,15 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   disabled = false,
   disabledReason,
   showFooter = true,
+  mobile,
   mobileBreakpointPx = 768,
   tabletBreakpointPx = 1024,
   className,
+  classNames: classNamesProp,
 }: DateOnlyRangePickerProps<F>) {
+  // Identity-stabilized before it reaches RangeCalendar — an inline object
+  // literal would otherwise remount every day cell on each render.
+  const classNames = useStableClassNames(classNamesProp)
   const timeZone = resolveTimeZone(timeZoneProp)
   const [open, setOpen] = React.useState(false)
   const [blockedInfo, setBlockedInfo] = React.useState<DayInfo | null>(null)
@@ -79,7 +100,8 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
 
   // Internals always run on DayKey strings; the codec sits at the boundary.
   const rangeValue: DayRangeValue = {
-    from: value.from !== null ? decodeDay(value.from, valueFormat, timeZone) : null,
+    from:
+      value.from !== null ? decodeDay(value.from, valueFormat, timeZone) : null,
     to: value.to !== null ? decodeDay(value.to, valueFormat, timeZone) : null,
   }
 
@@ -97,7 +119,8 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
             next.from !== null
               ? encodeDay(next.from, valueFormat, timeZone)
               : null,
-          to: next.to !== null ? encodeDay(next.to, valueFormat, timeZone) : null,
+          to:
+            next.to !== null ? encodeDay(next.to, valueFormat, timeZone) : null,
         },
         meta,
       )
@@ -108,7 +131,7 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
   const { engine } = picker
 
   // Individual callbacks, not the `picker` object — see the note in
-  // booking-date-time-picker.
+  // date-time-range-picker.
   const { selectDay, isDayDisabled, dayStatus } = picker
 
   const calendarAdapter = React.useMemo<CalendarPickerAdapter>(
@@ -120,16 +143,33 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
       startDay: rangeValue.from,
       endDay: rangeValue.to,
     }),
-    [engine, selectDay, isDayDisabled, dayStatus, rangeValue.from, rangeValue.to],
+    [
+      engine,
+      selectDay,
+      isDayDisabled,
+      dayStatus,
+      rangeValue.from,
+      rangeValue.to,
+    ],
   )
 
   const trigger = (
-    <div className={cx('flex flex-col gap-1', className)}>
-      <div className='grid grid-cols-2 gap-2'>
+    <div className={cx('adp:flex adp:flex-col adp:gap-1', className)}>
+      {/* Stacked below `mobileBreakpointPx` — see date-time-range-picker:
+          two 146px fields cannot hold a formatted date. */}
+      <div
+        className={cx(
+          isMobile
+            ? 'adp:flex adp:flex-col adp:gap-2'
+            : 'adp:grid adp:grid-cols-2 adp:gap-2',
+        )}
+      >
         <TriggerField
           label={labels?.from ?? 'From'}
           instant={
-            rangeValue.from !== null ? dayStart(rangeValue.from, timeZone) : null
+            rangeValue.from !== null
+              ? dayStart(rangeValue.from, timeZone)
+              : null
           }
           timeZone={timeZone}
           displayMode='date'
@@ -138,6 +178,8 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
           disabledReason={disabledReason}
           placeholder='Start date'
           onClick={() => !disabled && setOpen(true)}
+          field='from'
+          classNames={classNames}
         />
         <TriggerField
           label={labels?.to ?? 'To'}
@@ -151,35 +193,70 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
           disabledReason={disabledReason}
           placeholder='End date'
           onClick={() => !disabled && setOpen(true)}
+          field='to'
+          classNames={classNames}
         />
       </div>
       {disabled && disabledReason && (
-        <p className='text-xs text-bdp-muted-foreground'>{disabledReason}</p>
+        <p className='adp:text-xs adp:text-bdp-muted-foreground'>
+          {disabledReason}
+        </p>
       )}
     </div>
   )
 
+  // One derivation feeds both the footer copy and `data-phase`. Computing them
+  // separately is how the two drift apart. Vocabulary matches
+  // DateTimeRangePicker's PickerPhase so a consumer can write one rule for
+  // both range pickers.
+  const phase =
+    rangeValue.from === null
+      ? 'pick-start'
+      : rangeValue.to === null
+        ? 'pick-end'
+        : 'complete'
+
   const footer = showFooter ? (
-    <div className='flex items-center justify-between bdp-bw-hairline-t border-bdp-border-muted px-4 py-3'>
-      <p className='text-xs font-semibold text-bdp-foreground'>
-        {rangeValue.from === null
+    <div
+      className={cx(
+        PART.footer,
+        'adp:flex adp:shrink-0 adp:items-center adp:justify-between adp:bw-hairline-t adp:border-bdp-border-muted adp:sheet-gutter adp:py-3',
+        classNames?.footer,
+      )}
+    >
+      <p
+        className={cx(
+          PART.footerSummary,
+          'adp:text-xs adp:font-semibold adp:text-bdp-foreground',
+          classNames?.footerSummary,
+        )}
+      >
+        {phase === 'pick-start'
           ? 'Select a start date'
-          : rangeValue.to === null
+          : phase === 'pick-end'
             ? 'Select an end date'
             : `${rangeValue.from} → ${rangeValue.to}`}
       </p>
-      <div className='flex items-center gap-2'>
+      <div className='adp:flex adp:items-center adp:gap-2'>
         <button
           type='button'
           onClick={picker.clear}
-          className='rounded-bdp-sm px-3 py-1.5 text-xs font-semibold text-bdp-muted-foreground hover:text-bdp-foreground'
+          className={cx(
+            PART.clearButton,
+            'adp:rounded-bdp-sm adp:px-3 adp:py-1.5 adp:text-xs adp:font-semibold adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground',
+            classNames?.clearButton,
+          )}
         >
           Clear
         </button>
         <button
           type='button'
           onClick={() => setOpen(false)}
-          className='rounded-bdp-sm bg-bdp-primary px-4 py-1.5 text-xs font-bold text-white hover:bg-bdp-primary-dark'
+          className={cx(
+            PART.doneButton,
+            'adp:rounded-bdp-sm adp:bg-bdp-primary adp:px-4 adp:py-1.5 adp:text-xs adp:font-bold adp:text-white adp:hover:bg-bdp-primary-dark',
+            classNames?.doneButton,
+          )}
         >
           Done
         </button>
@@ -192,35 +269,66 @@ export function DateOnlyRangePicker<F extends DayValueFormat = 'day-key'>({
       open={open}
       onOpenChange={setOpen}
       isMobile={isMobile}
+      title={
+        phase === 'pick-start'
+          ? `${labels?.from ?? 'From'} date`
+          : phase === 'pick-end'
+            ? `${labels?.to ?? 'To'} date`
+            : 'Dates'
+      }
       trigger={trigger}
-      contentClassName={isMobile ? undefined : 'p-4'}
+      presentation={resolveSheetPresentation(mobile?.fullScreen, mobile?.date)}
+      contentClassName={isMobile ? undefined : 'adp:p-4'}
+      classNames={classNames}
+      phase={phase}
     >
       {isMobile ? (
         <>
-          <div className='flex-1 overflow-y-auto px-4 pb-2 pt-3'>
-            <RangeCalendar adapter={calendarAdapter} numberOfMonths={1} />
-            {blockedInfo && (
-              <DayReasonHint
-                info={blockedInfo}
-                timeZone={timeZone}
-                onDismiss={() => setBlockedInfo(null)}
-                className='mt-2'
+          {/* Pinned above the scroll region, not repeated inside every
+              month — see CalendarWeekdayHeader. */}
+          <CalendarWeekdayHeader classNames={classNames} />
+          {/* The single scroll region of this sheet — see picker-shell. */}
+          <div className='adp:flex adp:min-h-0 adp:flex-1 adp:flex-col adp:gap-3 adp:overflow-y-auto adp:overscroll-contain adp:pb-3'>
+            {/* One shared inset for every band in the sheet — `sheet-gutter`
+                yields to the calendar on a 320px phone so the day cells keep
+                their 44px hit area (styles/theme.css). */}
+            <div className='adp:sheet-gutter'>
+              <RangeCalendar
+                adapter={calendarAdapter}
+                numberOfMonths={1}
+                layout='continuous'
+                monthsPerPage={mobile?.months}
+                classNames={classNames}
               />
+            </div>
+            {blockedInfo && (
+              /* The gutter insets the callout BOX, so it wraps the hint
+                 rather than padding inside its own border. */
+              <div className='adp:sheet-gutter'>
+                <DayReasonHint
+                  info={blockedInfo}
+                  timeZone={timeZone}
+                  onDismiss={() => setBlockedInfo(null)}
+                  className={classNames?.hint}
+                />
+              </div>
             )}
           </div>
           {footer}
         </>
       ) : (
-        <div className='flex flex-col gap-3'>
+        <div className='adp:flex adp:flex-col adp:gap-3'>
           <RangeCalendar
             adapter={calendarAdapter}
             numberOfMonths={isNarrow ? 1 : 2}
+            classNames={classNames}
           />
           {blockedInfo && (
             <DayReasonHint
               info={blockedInfo}
               timeZone={timeZone}
               onDismiss={() => setBlockedInfo(null)}
+              className={classNames?.hint}
             />
           )}
           {footer}

@@ -1,6 +1,6 @@
 # Design decisions and invariants
 
-The *why* behind the architecture. Anything listed as an **invariant** here
+The _why_ behind the architecture. Anything listed as an **invariant** here
 should survive refactors; changing one is a product/API decision, not a
 cleanup.
 
@@ -28,7 +28,7 @@ helper) — extend the engine instead.
 epoch milliseconds end to end; blocked periods arrive as exact instants;
 selections leave as exact instants. The `timeZone` prop is **display-only**:
 it decides where calendar days begin/end and how labels read. Because
-availability math runs on instants, the display zone can never change *what*
+availability math runs on instants, the display zone can never change _what_
 is blocked — only how it reads.
 
 The engine is fully zone-parameterized, so the consumer chooses the display
@@ -59,7 +59,7 @@ the case-21 tests; if a backend means "blocked through the end day", the
 
 ## 5. Zone-anchored days, zone-free math
 
-A calendar day is midnight-to-midnight *in the display zone* — 23 real
+A calendar day is midnight-to-midnight _in the display zone_ — 23 real
 hours on spring-forward, 25 on fall-back. Trip duration is always real
 elapsed time. Slot enumeration steps real time (46/50 slots on DST days)
 rather than wall-clock arithmetic. Nothing adds fixed 24 h offsets to
@@ -74,9 +74,9 @@ would under-block — the one failure mode a booking UI must not have.
 
 ## 7. Blocked days stay clickable
 
-Calendar days that can't serve the active field are *visually* disabled and
+Calendar days that can't serve the active field are _visually_ disabled and
 `aria-disabled`, but not react-day-picker `disabled`: a tap runs
-`onBlockedAttempt` and shows *why* (block label + release instant). The
+`onBlockedAttempt` and shows _why_ (block label + release instant). The
 state machine guarantees the tap can't select. Only `past` days get
 `pointer-events-none` (nothing to explain).
 
@@ -88,7 +88,29 @@ UI on the exact state machines the styled components use. In the origin app
 this was also a documented exception to its "all hooks in `hooks/`" rule —
 package purity (NPM-liftability) outranked the app convention.
 
-## 9. Styling: compiled Tailwind, namespaced tokens, scoped reset
+## 9. Styling: compiled Tailwind, prefixed utilities, unlayered, scoped reset
+
+_How this was learned the hard way:
+[postmortems/2026-07-cascade-layer.md](./postmortems/2026-07-cascade-layer.md)._
+
+**Invariant: the shipped stylesheet's correctness must not depend on the
+consumer's import order.** Utilities ship **unlayered** (so they outrank any
+consumer preflight, whatever order the sheets load in) and **prefixed `adp:`**
+(so nothing they ship can match an element outside the picker). Neither half
+works without the other — unlayering bare `.flex` / `.container` would let the
+package restyle the host app; prefixing while layered leaves the original bug in
+place.
+
+This was originally a layered design, and it shipped broken in 1.0.0: a consumer
+importing the package CSS before their own Tailwind pushed `bdp.*` below their
+`base` layer, and their preflight blanked the selected day. The layer choice had
+never been written down as a decision, which is part of why it survived review —
+hence this entry. Full reasoning, including why the prefix is `adp` and not
+`bdp`, is in
+[styling-and-theming.md](./styling-and-theming.md#the-cascade-contract).
+
+The element reset stays layered on purpose: `.bdp button` (0,1,1) outranks
+`.adp\:px-3` (0,1,0), so unlayering it would let the reset beat the utilities.
 
 Decision chain (details in
 [styling-and-theming.md](./styling-and-theming.md)):
@@ -102,6 +124,49 @@ Decision chain (details in
 - No preflight; a minimal element reset scoped under `.bdp` roots → never
   restyle consumer elements. Every portalled surface must carry `.bdp`.
 - Theming is `:root`-level because portals escape wrapper scoping.
+
+## 9b. The styling API: tokens, hook classes, `classNames`
+
+Three handles, layered so a consumer reaches for the cheapest one that works
+(full reference: [styling-api.md](./styling-api.md)). Two invariants behind it:
+
+- **Hook classes are structural, state is `data-*`.** `bdp-day` +
+  `data-status='blocked'` gives the consumer a `(0,2,0)` selector, which is the
+  specificity they need to beat our unlayered `(0,1,0)` utilities. Baking state
+  into the class name (`bdp-day-blocked`) would leave them stuck at `(0,1,0)`
+  and back to fighting stylesheet order. Do not "simplify" it that way.
+- **`classNames` identity is stabilized by the package.** react-day-picker lists
+  `props.classNames` and `props.components` in the `useMemo` that builds its
+  `DateLib`, so a new object identity remounts every day cell and drops keyboard
+  focus. Consumers write inline object literals; expecting them to `useMemo` is
+  a trap that fails silently and intermittently. `useStableClassNames` shallow-
+  compares (every value is a string, so it is exact) and the calendar's
+  container parts are merged in a `useMemo` keyed on the three strings involved.
+  `DAY_PICKER_COMPONENTS` and `DAY_PICKER_CLASS_NAMES` must stay module-scope
+  constants.
+
+## 9c. No ambient Node globals in the library projects
+
+`tsconfig.json` sets `types: []`; `tsconfig.node.json` (`src/cli`,
+`vitest.config.ts`) is the only project where Node globals resolve.
+
+This is not tidiness. `core`/`react`/`ui` ship to browsers, and before the split
+`process.env` inside `src/core` typechecked clean — `@types/node` arrives
+transitively through vitest, so Node globals were ambient across `src/` by
+accident. `vitest.config.ts` specifically has to live in the Node project: its
+type graph carries a `/// <reference types="node" />`, which makes Node globals
+ambient for whichever project includes it regardless of `types`.
+
+## 9d. The `init` CLI has zero dependencies
+
+`src/cli/` uses `node:` builtins and relative imports only, enforced by
+[check-cli.mjs](../scripts/check-cli.mjs). `npx availability-datetime-picker`
+should print a prompt immediately; importing anything from the library layers
+would make npx resolve React, Radix, vaul and react-day-picker first.
+
+The guard also _executes_ `--help` on every build. Shebang and mode bits can all
+be correct while the program still throws on startup, and npm links the `bin`
+regardless — so without running it, the break would only ever surface for a user.
 
 ## 10. UI micro-decisions worth preserving
 
@@ -121,6 +186,124 @@ Decision chain (details in
   and a string join.
 - **Engine `now` is injectable** (`EngineConfig.now`) — deterministic tests,
   no fake timers.
+
+## 10b. The mobile flow is two sheets, and why
+
+Measured on the pre-1.2 mobile surface across four device profiles
+(iPhone SE / 13, Pixel 5, Galaxy S9+) with the audit that is now
+[scripts/mobile-audit.mjs](../scripts/mobile-audit.mjs). Each decision below
+is pinned by an assertion there, so re-merging any of it fails the check
+rather than shipping.
+
+**Nested scrollers are the root cause, not a symptom.** One sheet held the
+calendar and the slot list, so the sheet's own scroller contained the slot
+list's. vaul's drag detection resolved against the outer one, and a downward
+swipe inside the slot list _dismissed the sheet_, discarding the selection
+the user had just made (with the list already scrolled, the same swipe did
+nothing at all). Splitting the time step into its own sheet removes the
+nesting instead of working around it — `handleOnly` is the belt-and-braces
+on top. **`mobile={{ time: 'inline' }}` restores the old single-sheet
+layout and therefore the old nesting**; it exists for consumers who had
+built around it, and is not the default for this reason.
+
+**Not vaul `snapPoints`.** They were the obvious way to offer "partial" vs
+"full", and they are wrong here: snap points keep the content at full height
+and translate it down, so everything below the active stop is off screen —
+including the footer holding Clear/Done, measured with its bottom edge at
+929px on a 664px viewport. Fixed `85dvh` / `100dvh` heights give the same two
+presentations with the footer always on the visible bottom edge.
+
+**`dvh`, never `vh`.** `vh` resolves against the large viewport, so a
+collapsing mobile URL bar leaves the bottom of the sheet under the browser
+chrome.
+
+**Two CSS traps worth not rediscovering:**
+
+- `--size-bdp-control` as an `@theme` token could not work. Theme tokens
+  compile to `--adp-*: var(--bdp-*, fallback)` declared at `:root`, where the
+  substitution happens; descendants inherit the already-resolved value, so an
+  override on the sheet can never reach it. The control size ships as
+  `@utility` rules instead, whose `var()` resolves against the element. (Same
+  reason [limitations.md](./limitations.md) says `--bdp-*` theming is
+  `:root`-level.)
+- `safe-bottom` on a footer silently erased its `py-*` bottom padding —
+  desktop included. Among equal unlayered utilities the stylesheet order
+  decides, and `safe-bottom` is emitted later. The inset belongs on the
+  sheet.
+- A calendar with its own narrower gutter looked broken. Seven 44px cells
+  need 308px, which a 320px screen cannot give up alongside a 16px gutter, so
+  the calendar was first inset by 4px while every other band kept 16px. The
+  grid then started 12px left of the summary sitting directly above it and
+  read as overflowing the sheet — the report was "calendar overflowing", and
+  it was an alignment defect, not an overflow one. `sheet-gutter` computes the
+  conflict away: `max(4px, min(16px, (100% - 7 * --bdp-control-size) / 2))`
+  gives every band one edge, full 16px from 344px up, collapsing together
+  only where the alternative is a sub-44px target.
+
+**Two side-by-side trigger fields do not survive a phone.** At 390px each is
+146px wide, and a formatted instant plus its zone abbreviation does not fit;
+the flex row shrank the date to its min-content width and stacked
+"Wed, Aug 26, 12:00 AM" four words deep, making a 98px-tall trigger. The
+fields stack below `mobileBreakpointPx` (§8 — the shell decides layout for
+the viewport, so `layout='row'` still names the desktop arrangement), and the
+value line carries `min-w-0` + `truncate` so one clipped line is the worst
+case rather than a four-line block. The footer's zone note gets the same
+treatment from the other end: the full sentence truncated to "Times are in
+the resource's local time (G…", so mobile prints `Times in GMT+5:30` — the
+abbreviation is the part that carried the meaning.
+
+**The weekday row is pinned by the sheet, not rendered by the calendar.**
+react-day-picker emits one `<thead>` per month, which in a scrolling list
+means the same seven labels appear once per month AND scroll out of view
+inside each one. Making them `position: sticky` does not work — sticky on a
+`<th>` does not survive the table's collapsed borders, verified by measuring
+the row's `bottom` at 134px while the scroller's top was at 250px. So the
+continuous layout hides the row (`weekdays: 'adp:hidden'`) and the sheet
+renders one `CalendarWeekdayHeader` above its scroll region.
+
+Two details make that safe rather than clever. The labels come from RDP's own
+`formatWeekdayName` + `defaultDateLib`, so they cannot disagree with the grid
+below — including which day the week starts on — the day the package passes
+DayPicker a `locale`. And the hook class moves with the visible row, so
+`.bdp-weekday` keeps matching exactly one element per sheet instead of also
+matching seven hidden `<th>`s in every rendered month.
+
+**The list opens on the first day that can be picked.** Reopening with a
+selection reveals the selection; opening without one used to land on the 1st
+of the current month, behind however many past days that month had run
+through — 22 cells on the audit's fixed clock, which put today 7.7px below the
+fold of a 320px screen. Two different jobs, so the effect branches rather than
+sharing one rule: reveal-if-hidden for a selection, align-to-top for a fresh
+open. The alignment measures the sticky caption instead of assuming its
+height, or the row it scrolls to lands underneath it.
+
+**Sheet height is the integrator's, and only the integrator's.** 1.3.0 first
+shipped a ⌃ / ⌄ control in the header that let the viewer switch between
+partial and full screen, which made `presentation` a _seed_: you could ask for
+`'full'` and a stray tap would collapse it. Both the control and the internal
+`expanded` state are gone. `presentation` is now the height, full stop, and
+`mobile.fullScreen` is the switch that sets it —
+`resolveSheetPresentation(fullScreen, step)`, where `fullScreen` overrides the
+per-step `date` / `time` so the common case is one boolean rather than two
+matching strings.
+
+The `bdp-sheet-resize` hook class and the `sheetResize` part went with it: a
+part that can never render is API that can only mislead. The `up` / `down`
+chevron paths went too, for the same reason.
+
+**The footer is pinned outside the scroll region.** `SingleDatePicker` kept
+its footer inside the scroller, which put Clear ~300px below the fold on an
+iPhone SE — reachable only after scrolling past every rendered month. Every
+sheet now renders `{scroller}{footer}` as siblings.
+
+**`selectDay` reports what it committed.** The two-step flow needs to know
+both _whether_ a click selected anything (blocked days stay clickable —
+§7) and _which_ endpoint it set. Re-deriving that from `editing` was wrong:
+committing a pickup day advances `editing` to `'return'` in the same tick, so
+the time sheet offered return times to someone who had just picked a pickup
+date. `useBookingPicker.selectDay` now returns `PickerField | null` and
+`useSinglePicker.selectDay` returns `boolean` — additive for callers that
+ignore the result.
 
 ## 11. Performance posture
 

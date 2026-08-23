@@ -8,7 +8,8 @@ Explicit exclusions, with what it would take to close each one.
    day", extend `end` in your mapping layer — the engine stays half-open by
    design.
 
-2. **No per-resource settings source.** `minRentalMinutes`, `leadTimeMinutes`,
+2. **No per-resource settings source.** `minRentalMinutes`,
+   `maxRentalMinutes`, `leadTimeMinutes`,
    `turnaroundMinutes`, `maxAdvanceDays` are all configurable, but the
    package has no notion of where they come from — wire your own settings
    into `EngineConfig` per instance.
@@ -36,5 +37,15 @@ Explicit exclusions, with what it would take to close each one.
 7. **Mobile calendar is single-month with prev/next paging** — no infinite
    vertical month scroll.
 
-8. **ESM-only.** No CommonJS build. `require()` consumers need dynamic
+8. **Overriding picker styles takes more than one class.** Utilities ship
+   unlayered at specificity (0,1,0), which is what stops a consumer's preflight
+   from breaking the picker. The cost: a single unlayered consumer class only
+   _ties_ and then resolves by stylesheet order, and a Tailwind utility passed
+   through `classNames` always loses (yours are layered, ours are not). Use a
+   two-class or attribute selector (`.bdp-day[data-status='blocked']`), or
+   Tailwind's `!` modifier (`!bg-red-500`). Both supported patterns, the full
+   part list and the `data-*` inventory are in
+   [styling-api.md](./styling-api.md).
+
+9. **ESM-only.** No CommonJS build. `require()` consumers need dynamic
    `import()`; all modern bundlers and Next.js work out of the box.

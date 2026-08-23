@@ -23,28 +23,31 @@ imports app modules** (icons and `cx` are vendored for exactly this reason),
 and its hooks live in-package as a documented exception to the app's
 "all hooks in `hooks/`" convention.
 
-## Source-of-truth status (as of 2026-07)
+## Source-of-truth status (as of 2026-08)
 
-**Until this package is published, the app folder remains the source of
-truth.** This repo is a publish-ready snapshot (build, stylesheet, examples,
-CI all green; extraction prepared 2026-07-12, launch paused). Changes landed
-in the app folder must be re-synced here before publishing. Remaining launch
-steps: npm publish → GitHub repo push → app migration (import swap + delete
-the app folder).
+**This repo is now the source of truth.** The app folder
+`components/booking-datetime-picker/` no longer exists in ht-consumer-web, and
+every release since 1.0.0 has been developed here. The sync contract below is
+history, kept because it explains the "case NN" comments and the occasional
+"vehicle" wording — not an instruction to go and edit two trees.
+
+Earlier this said the app folder remained authoritative until publish. That
+stopped being true once 1.1.0–1.3.0 landed repo-first; leaving it in place
+only sent readers looking for a directory that is not there.
 
 ## What differs between the two trees (mechanical only)
 
 The app's `components/booking-datetime-picker/` and this repo's `src/`
 should stay behaviourally identical. The intended differences:
 
-| Area                | App folder                                                        | This repo                                                                             |
-| ------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Styling classes     | app design-system tokens (`bg-primary`, `rounded-sm`, `bw-hairline`, `shadow-elevated`, `bg-amber`, `shadow-focus-v2`, …) assuming the app's Tailwind + preflight | `bdp-`namespaced classes over runtime `--bdp-*` variables; no preflight; scoped `.bdp` element reset (see [styling-and-theming.md](./styling-and-theming.md)) |
-| Stylesheet          | none (app's `globals.css` provides tokens)                         | `src/styles/` build entry + tokens → shipped `dist/styles.css`                          |
-| Barrels             | single `index.ts`                                                  | `src/index.ts` (expanded) + `src/core/index.ts` for the server-safe `/core` subpath     |
-| Hook signatures     | inferred return types                                              | explicit exported return types (public API surface)                                     |
-| Docs                | `README.md` + `USAGE.md` + `NOT-HANDLED.md` (app-specific recipes) | `README.md` + `docs/usage.md` + `docs/limitations.md` (app references generalized) + this internals set |
-| Packaging           | n/a                                                                | `package.json`, tsconfig.build, scripts/, examples/, CI, changesets                     |
+| Area            | App folder                                                                                                                                                        | This repo                                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Styling classes | app design-system tokens (`bg-primary`, `rounded-sm`, `bw-hairline`, `shadow-elevated`, `bg-amber`, `shadow-focus-v2`, …) assuming the app's Tailwind + preflight | `bdp-`namespaced classes over runtime `--bdp-*` variables; no preflight; scoped `.bdp` element reset (see [styling-and-theming.md](./styling-and-theming.md)) |
+| Stylesheet      | none (app's `globals.css` provides tokens)                                                                                                                        | `src/styles/` build entry + tokens → shipped `dist/styles.css`                                                                                                |
+| Barrels         | single `index.ts`                                                                                                                                                 | `src/index.ts` (expanded) + `src/core/index.ts` for the server-safe `/core` subpath                                                                           |
+| Hook signatures | inferred return types                                                                                                                                             | explicit exported return types (public API surface)                                                                                                           |
+| Docs            | `README.md` + `USAGE.md` + `NOT-HANDLED.md` (app-specific recipes)                                                                                                | `README.md` + `docs/usage.md` + `docs/limitations.md` (app references generalized) + this internals set                                                       |
+| Packaging       | n/a                                                                                                                                                               | `package.json`, tsconfig.build, scripts/, examples/, CI, release tagging                                                                                      |
 
 When porting a change from the app: apply it line-by-line, rename tokens to
 their `bdp-` equivalents, and check the class has a backing token in

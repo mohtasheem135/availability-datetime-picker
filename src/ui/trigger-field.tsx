@@ -13,6 +13,7 @@ import {
   formatDayTimeLabel,
   formatZoneAbbreviation,
 } from '../core/zoned-day'
+import { PART, PickerClassNames } from './class-names'
 import { cx } from './cx'
 import { CalendarIcon } from './icons'
 
@@ -31,6 +32,9 @@ interface TriggerFieldProps extends React.ComponentProps<'button'> {
   /** Why the field is disabled — shown as a native tooltip. */
   disabledReason?: string
   placeholder?: string
+  /** Which endpoint this field edits — published as `data-field`. */
+  field?: string
+  classNames?: PickerClassNames
 }
 
 export const TriggerField = React.forwardRef<
@@ -48,6 +52,8 @@ export const TriggerField = React.forwardRef<
     disabled,
     disabledReason,
     placeholder = 'Add date',
+    field,
+    classNames,
     className,
     ...props
   },
@@ -59,34 +65,57 @@ export const TriggerField = React.forwardRef<
       type='button'
       disabled={disabled}
       title={disabled ? disabledReason : undefined}
+      data-field={field}
+      data-active={active || undefined}
+      data-invalid={invalid || undefined}
+      data-disabled={disabled || undefined}
       className={cx(
-        'flex w-full flex-col items-start gap-0.5 rounded-bdp-md border bg-bdp-card px-3 py-2 text-left transition-colors',
+        PART.trigger,
+        'adp:flex adp:w-full adp:flex-col adp:items-start adp:gap-0.5 adp:rounded-bdp-md adp:border adp:bg-bdp-card adp:px-3 adp:py-2 adp:text-left adp:transition-colors',
         disabled
-          ? 'cursor-not-allowed border-bdp-border-muted opacity-50'
+          ? 'adp:cursor-not-allowed adp:border-bdp-border-muted adp:opacity-50'
           : invalid
-            ? 'border-bdp-destructive'
+            ? 'adp:border-bdp-destructive'
             : active
-              ? 'border-bdp-primary shadow-focus-v2'
-              : 'border-bdp-border-muted hover:border-bdp-border-muted-strong',
+              ? 'adp:border-bdp-primary shadow-focus-v2'
+              : 'adp:border-bdp-border-muted adp:hover:border-bdp-border-muted-strong',
         className,
+        classNames?.trigger,
       )}
       aria-invalid={invalid || undefined}
       aria-disabled={disabled || undefined}
       {...props}
     >
-      <span className='text-[11px] font-semibold uppercase tracking-wide text-bdp-muted-foreground'>
+      <span
+        className={cx(
+          PART.triggerLabel,
+          'adp:text-[11px] adp:font-semibold adp:uppercase adp:tracking-wide adp:text-bdp-muted-foreground',
+          classNames?.triggerLabel,
+        )}
+      >
         {label}
       </span>
       {instant !== null ? (
-        <span className='flex items-baseline gap-1.5 text-sm text-bdp-foreground'>
-          <span className='font-medium'>
+        /* `min-w-0` + `truncate` on the date, `shrink-0` on the zone. Without
+           them a narrow field shrinks the date to its min-content width and
+           "Wed, Aug 26, 12:00 AM" stacks four words deep beside the zone
+           abbreviation — a 98px-tall trigger on a 390px phone. One clipped
+           line is the better failure. */
+        <span
+          className={cx(
+            PART.triggerValue,
+            'adp:flex adp:w-full adp:min-w-0 adp:items-baseline adp:gap-1.5 adp:text-sm adp:text-bdp-foreground',
+            classNames?.triggerValue,
+          )}
+        >
+          <span className='adp:min-w-0 adp:truncate adp:font-medium'>
             {displayMode === 'date'
               ? formatDayLabel(instant, timeZone)
               : formatDayTimeLabel(instant, timeZone)}
           </span>
           {showZone && (
             <span
-              className='text-[10px] text-bdp-muted-foreground'
+              className='adp:shrink-0 adp:text-[10px] adp:text-bdp-muted-foreground'
               title={`Times are shown in the resource's local time zone (${timeZone})`}
             >
               {formatZoneAbbreviation(instant, timeZone)}
@@ -94,7 +123,13 @@ export const TriggerField = React.forwardRef<
           )}
         </span>
       ) : (
-        <span className='flex items-center gap-1.5 text-sm text-bdp-muted-foreground'>
+        <span
+          className={cx(
+            PART.triggerValue,
+            'adp:flex adp:items-center adp:gap-1.5 adp:text-sm adp:text-bdp-muted-foreground',
+            classNames?.triggerValue,
+          )}
+        >
           <CalendarIcon size={14} />
           {placeholder}
         </span>

@@ -58,6 +58,7 @@ export type {
 } from './core/types'
 
 // Headless layer
+export type { DefaultTime } from './react/default-time'
 export { useBookingPicker } from './react/use-booking-picker'
 export type {
   BookingValue,
@@ -84,6 +85,16 @@ export type {
   UseSingleDateSelectOptions,
   UseSingleDateSelectReturn,
 } from './react/use-date-select'
+
+// Styling API — see docs/styling-api.md
+export type { PickerClassNames } from './ui/class-names'
+
+// Mobile presentation — see docs/ui-components.md
+export type {
+  MobileDatePresentation,
+  MobilePresentation,
+  SheetPresentation,
+} from './ui/picker-shell'
 
 // Styled components — one per selection mode (docs/usage.md has the decision table)
 export { DateTimeRangePicker } from './ui/date-time-range-picker'

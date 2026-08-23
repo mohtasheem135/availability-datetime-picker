@@ -23,6 +23,7 @@ import {
   Slot,
   Verdict,
 } from '../core/types'
+import { DefaultTime, seedInstantForDay } from './default-time'
 
 export interface BookingValue {
   pickup: Instant | null
@@ -44,6 +45,19 @@ export interface UseBookingPickerOptions {
   ) => void
   /** Fired when the user taps a day that cannot serve the active field. */
   onBlockedAttempt?: (info: DayInfo) => void
+  /**
+   * Which time a day click preselects. Default `'current-time'` — the next
+   * slot from the clock, on the chosen day. See {@link DefaultTime}.
+   */
+  defaultTime?: DefaultTime
+  /**
+   * When the edit target moves from the start to the end of the range.
+   *
+   * - `'date'` (default) — as soon as a start DAY is picked.
+   * - `'time'` — not until a start TIME is picked, so the user finishes one
+   *   endpoint before being moved to the next.
+   */
+  advanceOn?: 'date' | 'time'
 }
 
 export interface UseBookingPickerReturn {
@@ -55,7 +69,17 @@ export interface UseBookingPickerReturn {
   verdict: Verdict | null
   /** Nearest valid alternative when the current value is invalid. */
   suggestion: BookingWindow | null
-  selectDay: (date: Date) => void
+  /**
+   * Commit a calendar day to whichever endpoint the state machine is on.
+   *
+   * Returns the endpoint it set, or `null` when the click produced nothing —
+   * blocked days stay clickable (anti-wipe), so a click is not a selection.
+   * Callers that need to react to the *result* (advance a wizard step, show
+   * the matching time list) must read this rather than re-deriving it from
+   * `editing`: the machine also restarts the range from a day before the
+   * current pickup, which no caller-side rule would predict.
+   */
+  selectDay: (date: Date) => PickerField | null
   setEditing: (field: PickerField) => void
   setPickupTime: (instant: Instant) => void
   setReturnTime: (instant: Instant) => void
@@ -79,9 +103,6 @@ export function dayKeyFromCalendarDate(date: Date): DayKey {
   return `${y}-${m}-${d}`
 }
 
-const firstEnabledSlot = (slots: Slot[]): Instant | null =>
-  slots.find(s => !s.disabled)?.instant ?? null
-
 export function useBookingPicker(
   options: UseBookingPickerOptions,
 ): UseBookingPickerReturn {
@@ -92,6 +113,8 @@ export function useBookingPicker(
     defaultValue,
     onChange,
     onBlockedAttempt,
+    defaultTime = 'current-time',
+    advanceOn = 'date',
   } = options
 
   const engine = useMemo(
@@ -113,12 +136,21 @@ export function useBookingPicker(
   const onBlockedAttemptRef = useRef(onBlockedAttempt)
   onBlockedAttemptRef.current = onBlockedAttempt
 
+  // Normally value-derived. Under `advanceOn: 'time'` the seeded instant is
+  // committed on the day click — it has to be, since a day alone is not a
+  // value and the slot list needs an anchor — so a purely value-derived phase
+  // would jump to 'pick-end' and the footer would ask for a return date while
+  // the user is still choosing a start TIME. Holding it at 'pick-start' until
+  // the edit target actually moves keeps the copy honest. Published as
+  // `data-phase`, so this is public surface.
   const phase: PickerPhase =
     value.pickup === null
       ? 'pick-start'
-      : value.ret === null
-        ? 'pick-end'
-        : 'complete'
+      : advanceOn === 'time' && editing === 'pickup' && value.ret === null
+        ? 'pick-start'
+        : value.ret === null
+          ? 'pick-end'
+          : 'complete'
 
   const verdict = useMemo<Verdict | null>(
     () =>
@@ -149,50 +181,86 @@ export function useBookingPicker(
     [engine],
   )
 
+  /**
+   * Anti-wipe: a pickup change repairs the return rather than clearing it.
+   *
+   * WHICH direction it repairs in matters. Clamping to the earliest valid
+   * return is right when the range became too SHORT, but flings the end date
+   * backwards when the range merely became too LONG — the user moved the
+   * start a day later and their end date jumps from next month to tomorrow.
+   * Clamp toward the bound that actually broke.
+   */
+  const reclampReturn = useCallback(
+    (pickup: Instant, ret: Instant | null): Instant | null => {
+      if (ret === null) return null
+      const verdict = engine.validateRange(pickup, ret)
+      if (verdict.ok) return ret
+      if (verdict.violations.some(v => v.code === 'TOO_LONG')) {
+        const latest = engine.maxValidReturn(pickup)
+        // A near block can pull the cap below the minimum trip; only take it
+        // if it is actually valid, otherwise fall through to the floor.
+        if (engine.validateRange(pickup, latest).ok) return latest
+      }
+      return engine.minValidReturn(pickup)
+    },
+    [engine],
+  )
+
   const selectPickupDay = useCallback(
-    (day: DayKey) => {
-      const pickup = firstEnabledSlot(engine.pickupSlots(day))
+    (day: DayKey): PickerField | null => {
+      const pickup = seedInstantForDay(
+        engine.pickupSlots(day),
+        day,
+        defaultTime,
+        engine.config.timeZone,
+        engine.config.now,
+        engine.config.slotIntervalMinutes,
+      )
       if (pickup === null) {
         onBlockedAttemptRef.current?.(engine.dayInfo(day))
-        return
+        return null
       }
       // Re-clamp the existing return instead of clearing it (case 8).
-      let ret = value.ret
-      if (ret !== null && !engine.validateRange(pickup, ret).ok) {
-        ret = engine.minValidReturn(pickup)
-      }
+      const ret = reclampReturn(pickup, value.ret)
       commit({ pickup, ret })
-      setEditing('return')
+      if (advanceOn === 'date') setEditing('return')
+      return 'pickup'
     },
-    [engine, value.ret, commit],
+    [engine, value.ret, commit, defaultTime, advanceOn, reclampReturn],
   )
 
   const selectReturnDay = useCallback(
-    (day: DayKey, pickup: Instant) => {
-      const ret = firstEnabledSlot(engine.returnSlots(day, pickup))
+    (day: DayKey, pickup: Instant): PickerField | null => {
+      const ret = seedInstantForDay(
+        engine.returnSlots(day, pickup),
+        day,
+        defaultTime,
+        engine.config.timeZone,
+        engine.config.now,
+        engine.config.slotIntervalMinutes,
+      )
       if (ret === null) {
         onBlockedAttemptRef.current?.(engine.dayInfo(day))
-        return
+        return null
       }
       commit({ pickup, ret })
+      return 'return'
     },
-    [engine, commit],
+    [engine, commit, defaultTime],
   )
 
   const selectDay = useCallback(
-    (date: Date) => {
+    (date: Date): PickerField | null => {
       const day = dayKeyFromCalendarDate(date)
       if (editing === 'pickup' || value.pickup === null) {
-        selectPickupDay(day)
-        return
+        return selectPickupDay(day)
       }
       // Clicking before the current pickup restarts the range from there.
       const pickupDay = instantToDayKey(value.pickup, engine.config.timeZone)
       if (day < pickupDay) {
-        selectPickupDay(day)
-        return
+        return selectPickupDay(day)
       }
-      selectReturnDay(day, value.pickup)
+      return selectReturnDay(day, value.pickup)
     },
     [editing, value.pickup, engine, selectPickupDay, selectReturnDay],
   )
@@ -200,13 +268,17 @@ export function useBookingPicker(
   const setPickupTime = useCallback(
     (instant: Instant) => {
       // Auto-adjust the return if the new pickup pushes it out (case 8/17).
-      let ret = value.ret
-      if (ret !== null && !engine.validateRange(instant, ret).ok) {
-        ret = engine.minValidReturn(instant)
-      }
+      const ret = reclampReturn(instant, value.ret)
       commit({ pickup: instant, ret })
+      // Under `advanceOn: 'time'` this is where the edit target moves. Guarded
+      // on `ret === null` because this same setter backs the desktop slot
+      // column: without it, someone who deliberately went back to adjust the
+      // start time of a COMPLETE range would be yanked forward again.
+      if (advanceOn === 'time' && editing === 'pickup' && value.ret === null) {
+        setEditing('return')
+      }
     },
-    [engine, value.ret, commit],
+    [value.ret, commit, advanceOn, editing, reclampReturn],
   )
 
   const setReturnTime = useCallback(

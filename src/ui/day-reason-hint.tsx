@@ -6,6 +6,7 @@
  */
 import { DayInfo } from '../core/types'
 import { formatDayTimeLabel } from '../core/zoned-day'
+import { PART } from './class-names'
 import { cx } from './cx'
 import { CloseIcon, InfoIcon } from './icons'
 
@@ -39,18 +40,25 @@ export function DayReasonHint({
   return (
     <div
       role='status'
+      // data-status lets a consumer distinguish a past-date callout from a
+      // blocked-date one without inspecting the copy.
+      data-status={info.status}
       className={cx(
-        'flex items-start gap-2 rounded-bdp-sm bg-bdp-primary-pale px-3 py-2 text-xs text-bdp-foreground',
+        PART.hint,
+        'adp:flex adp:items-start adp:gap-2 adp:rounded-bdp-sm adp:bg-bdp-primary-pale adp:px-3 adp:py-2 adp:text-xs adp:text-bdp-foreground',
         className,
       )}
     >
-      <InfoIcon size={14} className='mt-0.5 shrink-0 text-bdp-primary' />
-      <span className='flex-1'>{reasonText(info, timeZone)}</span>
+      <InfoIcon
+        size={14}
+        className='adp:mt-0.5 adp:shrink-0 adp:text-bdp-primary'
+      />
+      <span className='adp:flex-1'>{reasonText(info, timeZone)}</span>
       <button
         type='button'
         aria-label='Dismiss'
         onClick={onDismiss}
-        className='shrink-0 rounded-bdp-xs p-0.5 text-bdp-muted-foreground hover:text-bdp-foreground'
+        className='adp:shrink-0 adp:rounded-bdp-xs adp:p-0.5 adp:text-bdp-muted-foreground adp:hover:text-bdp-foreground'
       >
         <CloseIcon size={12} />
       </button>
